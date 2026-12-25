@@ -33,24 +33,27 @@ The PowerShell launcher selects the newest supported Node.js on PATH for one com
 .\scripts\local.ps1 dev
 ```
 
-The same launcher accepts `lint`, `test`, `build`, `smoke` and `start`. Pass `-NodePath` with the full location of a particular node.exe if needed.
+The same launcher accepts `lint`, `test`, `build`, `smoke`, `test:browser`, `smoke:hosted` and `start`. Pass `-NodePath` with the full location of a particular node.exe if needed.
 
 ## Homeowner workflows
 
 | Area | What you can do |
 | --- | --- |
+| [Property health](docs/upkeep.md#property-health) | See which equipment needs review, why it is flagged and where to find it. |
 | [Rooms and equipment](docs/upkeep.md) | Find rooms by floor, move equipment, record condition and check service history. |
 | [Maintenance](docs/upkeep.md) | Review seasonal suggestions, assign, reschedule, snooze or complete tasks. Export a calendar with alarms. Enable browser reminders while the app is open. |
 | [Documents](docs/intelligence.md) | Search archived text and PDF pages. Check extracted details before applying equipment changes, expenses or tasks. |
 | [Assistant](docs/intelligence.md) | Ask follow-up questions about the selected home, check sources and review shared conversation history. |
 | [Service](docs/service.md) | Maintain a contractor list, prepare a draft, compare quotes, approve terms, record a confirmed booking and reconcile the expense. |
-| Costs and prevention | Track spending, forecast maintenance and replacements, review warranty deadlines, enter sensor readings and check alerts. |
+| [Costs and financial planning](docs/finance.md) | Compare 5-, 10- and 20-year scenarios, plan reserves, set annual budgets, reconcile renovation costs, compare repair and replacement and download Excel and PDF reports. |
+| [Prevention](docs/sensors.md) | Register sensors, preview readings, connect Home Assistant and turn an explained alert into a maintenance task. |
+| [Household](docs/administration.md) | Manage access, review usage and activity, and optionally try Free, Plus and Pro with simulated payments. |
 
 Local rules, document search and assistant responses work without external services. Optional weather checks use Open-Meteo. Optional model-assisted review, transcription, ranking and answers require configured provider credentials. You control contact with contractors, sending email and confirming appointments. GitHub sync covers source commits only. The app does not synchronize household databases across machines.
 
 ## Run the iPhone app
 
-Generate the [SwiftUI project](ios/README.md) with Xcode on a Mac. Use its read-only demo or connect it to the same API over HTTPS. After setting up the household, create a personal device token in **Household**. The installation token stops working when an owner claims the workspace. The responsive web app provides the complete local workflows for milestones 7–14.
+Generate the [SwiftUI project](ios/README.md) with Xcode on a Mac. Use its read-only demo or connect it to the same API over HTTPS. After setting up the household, create a personal device token in **Household**. The installation token stops working when an owner claims the workspace. The native client supports room inventory, tasks and reminders, evidence, document review, conversations, service, finance and sensor readings. Use the web app to administer members, test plans and device credentials.
 
 ## Verify changes
 
@@ -59,16 +62,21 @@ npm run lint
 npm test
 npm run build
 npm run smoke
+npm run test:browser
 ```
 
-The build includes TypeScript checks. Tests use synthetic data and mocked providers. Smoke starts the production app with a temporary SQLite database and checks authenticated workflows across restarts. See [PostgreSQL validation](docs/local-database.md#verify-the-database-workflow) for the opt-in PostgreSQL checks. [GitHub Actions](.github/workflows/ci.yml) runs the default suite for changes targeting `main`.
+The browser suite needs a local Chrome or Edge installation. Set `BROWSER_EXECUTABLE` if necessary. The build includes TypeScript checks. Tests use synthetic data and mocked providers. Smoke starts the production app with a temporary SQLite database and checks authenticated workflows across restarts. See [PostgreSQL validation](docs/local-database.md#verify-the-database-workflow) for the opt-in PostgreSQL checks. [GitHub Actions](.github/workflows/ci.yml) runs the default suite for changes targeting `main`.
+
+## Release options
+
+Local use needs no cloud provider. The [deployment guide](docs/deployment.md) covers a loopback-only container rehearsal, hosted PostgreSQL checks, Kubernetes rendering and rollback. `npm run release:render` only prints a manifest with the specified options. Use one deployment and database per household. Keep credentials and housing records outside Git.
 
 ## Project documents
 
 | Document | Contents |
 | --- | --- |
 | [Product concept](compcept.md) | Homeowner workflows and market positioning |
-| [Architecture](architecture.md) | Local installation, SQL data model and future hosted architecture |
+| [Architecture](architecture.md) | Local and private hosted installations, SQL and future multi-household design |
 | [Interface design](design.md) | Web and iPhone layouts, tokens and visual reference |
 | [Implementation plan](milestone.md) | Milestones, acceptance evidence and remaining validation |
 | [Workspace API](docs/workspace-api.md) | Commands, authentication, calendar, documents and service contracts |

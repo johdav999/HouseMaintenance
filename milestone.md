@@ -2,6 +2,8 @@
 
 [Product concept](compcept.md) · [Architecture](architecture.md) · [Web and iPhone design](design.md)
 
+The latest work is in [milestones 8–20](#milestones-8-through-20). See [observed results](#observed-results-for-this-release) for the tested environments and remaining rollout steps.
+
 ## Delivery assumptions
 
 - Deliver a working homeowner application through the web and an iPhone client. The Windows host can build and exercise the web and shared API. An iPhone simulator or device build requires macOS and Xcode.
@@ -58,6 +60,48 @@ The release passed lint, unit checks, the production build and the complete HTTP
 
 The browser test substituted a notification object. Provider requests used local fixtures. No live messages, bookings or online provider calls were made. The optional backup installer was checked in preview mode only. The PostgreSQL server ran locally without Docker. The Compose recipe and native iPhone build remain unverified on this Windows host.
 
-## Hosted follow-up
+## Milestones 8 through 20
 
-A hosted product release needs managed identity and isolation between households, durable reminders, live contractor coordination, provider credentials and delivery agreements, sensor ingestion integrations, and an iPhone release build. The current service records approvals and provides a homeowner-controlled email draft and completion workflow. The [architecture](architecture.md) describes the managed services needed for deployment.
+Start from the verified 7–14 release. Preserve local operation, SQL portability and the household's existing records. Plan administration uses simulated payments in SEK. A private deployment of one household can use managed PostgreSQL. Publishing the service, charging real customers, sending external notifications and submitting a signed iPhone build need a separate rollout decision.
+
+| Milestone | Outcome | Depends on | Owner | Planned acceptance |
+| --- | --- | --- | --- | --- |
+| 8 | Migrations and recovery carry new financial records, sensor settings and private administration state | 7, SQL adapters | Coordinator | Reopen and restore SQLite and PostgreSQL. Portable restores omit household sessions and device and sensor keys. |
+| 9–11 | Calendar, maintenance plans and room workflows remain usable with new property features | 8 | Coordinator | Run recurrence, calendar, seasonal planning, room and access tests. |
+| 12–14 | Documents, grounded chat and contractor completion still share one expense history | 8–11 | Coordinator | Import a reviewed bill, book and finish a repair, then verify its cost is counted once. |
+| 15 | Financial planning with 5, 10 and 20 year scenarios, budgets, projects, savings and reports | 8, 14 | Sol 6.2 · finance | Check arithmetic, project reconciliation, roles, property isolation, PDF and Excel downloads. |
+| 16 | Home Assistant ingestion, manual imports, trend history and explained alerts | 7–8 | Sol 6.2 · sensors | Exercise opt-in, scoped write-only tokens, revocation, unit checks, history and alerting. |
+| 17 | Native iPhone workflows use the same property data and authorized commands | 8–16 | Terra 6.1 · iOS | Check native models and fixtures, compile and exercise on a simulator where Xcode is available. |
+| 18 | Owner administration, test subscriptions and payment history | 7–8 | Coordinator | Test approval, simulated failure, retry, plan changes and cancellation, and deny non-owners. |
+| 19 | Repeatable production verification | 8–18 | Coordinator | Clean lint, unit, build, HTTP, persistence and responsive browser checks. Report platform gaps individually. |
+| 20 | Deployable service, configuration checks and rollback instructions | 8, 18–19 | Coordinator | Validate production configuration, isolated health check, deployment artifacts and recovery without provisioning paid resources. |
+
+### Integration order
+
+The coordinator owns shared types, record defaults, backup filters, authorization and command dispatch. Finance and sensors each own their feature modules and tests. Both share API contracts directly with the native client. Implement these streams and owner administration in parallel, then test them together on fresh and upgraded installations. Release checks precede any rollout. Keep sensor credentials and household sessions out of exports.
+
+### Observed results for this release
+
+The reference environment is Windows with Node.js 24.24.0, Edge, temporary SQLite files and disposable PostgreSQL 17.12 servers. All records and account credentials in the tests are synthetic. One installation serves one household.
+
+| Milestone | What was verified | Status |
+| --- | --- | --- |
+| 8 | Upgraded SQLite v1, moved data to PostgreSQL and back, and verified the portable archive in memory. A populated restore preserved attachments, plan history, the linked service invoice and the renovation. Active household sessions and sensor and device keys were excluded. | Verified locally |
+| 9 | Exercised 0, 1, 3 and 7 day reminders, property time zones, recurrence, snoozing, assignment and calendar export with a booked visit. Browser tests substituted the notification interface. | Verified locally |
+| 10 | Seasonal suggestions, weather context and opt-in online ranking passed with provider fixtures. An alert produces one review task across retries. Completing the task leaves the alert open for a separate decision. | Verified with fixtures |
+| 11 | [Property health](docs/upkeep.md#property-health) combines linked alerts, due work and recorded condition. The room tests cover property isolation, unassessed and retired equipment, filtering, placement and navigation to a specific item. | Verified locally |
+| 12 | Reviewed and applied a text invoice. Re-uploaded a generated PDF, checked the embedded preview and extracted text, then downloaded an identical copy. Tested search, duplicate handling and persistence on restart. | Verified locally |
+| 13 | Questions about property health, sensors and financial scenarios use local records. The tests cover follow-up context, sources, hazard routing, consent and provider fallback. | Verified with fixtures |
+| 14 | Recorded a quote, approval, confirmation and completion. Linked the reviewed expense instead of creating another. Downloaded the invoice and a service record showing the price difference. | Verified locally, no external booking |
+| 15 | [Costs](docs/finance.md) supports three horizons, configurable inflation and reserves, repair comparisons, budgets and projects. Independent checks reconciled all 20 annual balances in the Excel workbook with the six-page sample PDF. The project credited the linked invoice once. A second tab could see its unsaved amount and reload a newer reserve before saving. | Verified locally |
+| 16 | [Sensor monitoring](docs/sensors.md) accepts manual files and opt-in device reports. Tested permissions, property isolation, dry runs, duplicates, delayed readings, threshold values, a linked review and credential revocation. | Verified with synthetic reports, no live Home Assistant hardware |
+| 17 | [Native workflows](ios/README.md) include calendars, visits, reminders, equipment, document review, conversations, requests, budgets, renovation costs, alerts and reading imports. Parsed 15 Swift files, the XcodeGen configuration and eight JSON fixtures. Added XCTest coverage and a macOS simulator job. | Implemented, Xcode build, simulator and device validation pending |
+| 18 | [Owner administration](docs/administration.md) includes usage, activity and Free, Plus and Pro test plans. Tested declined and approved attempts, cancellation, resumption, renewal, access restrictions, stale requests and returning to local access. | Verified in simulation, no live billing |
+| 19 | [Production checks](docs/deployment.md#1-verify-the-release) include lint, tests, build, HTTP, recovery and browser tests. Edge exercised 320, 390, 768, 1280 and 1440 pixel widths, two-tab sign-out and viewer restrictions. A failed SQL connection made readiness return 503 while liveness stayed healthy. | Local release checks passed. Hosted CI and native tests pending |
+| 20 | Validated both Compose files and five rendered objects against the Kubernetes 1.37 schemas. The hosted profile ran on loopback with a simulated HTTPS origin, secure cookies and verified PostgreSQL TLS. Two app processes shared an owner session, saved a concurrent retry once and honored the same sensor revocation. | Deployment package tested locally. Container runtime and live rollout pending |
+
+### Remaining release decisions
+
+- Use macOS with Xcode to run the [iPhone tests](ios/README.md), review physical device layouts, verify Keychain storage and notifications, and arrange signing. The responsive Edge screenshots show the website.
+- The local Docker engine required an organization sign-in. The local container image build and startup check remain unverified. Run the image check in a permitted environment before deployment.
+- Keep the service local until a household owner selects and approves hosting. The [deployment guide](docs/deployment.md) lists the required private ingress, registry, managed database, credentials, backups and rollback steps. No cluster resources were created. Live provider and hardware testing, external messaging, paid subscriptions and App Store distribution remain separate launch work.

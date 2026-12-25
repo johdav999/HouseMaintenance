@@ -1,6 +1,6 @@
 # House Maintenance Architecture
 
-The [product concept](compcept.md) describes the homeowner experience. One local installation serves one household across multiple properties. The responsive web app implements milestones 1–14. The SwiftUI client uses the same server for its supported features. A hosted multi-household deployment is a later release.
+The [product concept](compcept.md) describes the homeowner experience. One local installation serves one household across multiple properties. The responsive web app and native SwiftUI client use the same permission checks and SQL-backed API. A private deployment can run the app container behind HTTPS and use managed PostgreSQL. A hosted multi-household deployment is a later release.
 
 ## Current implementation
 
@@ -8,6 +8,12 @@ The [product concept](compcept.md) describes the homeowner experience. One local
 flowchart LR
     Web["Responsive Next.js app"] --> API["Node.js route handlers"]
     Phone["SwiftUI iPhone app"] --> API
+    Device["Home Assistant or sensor"] --> Ingest["Scoped ingestion key"]
+    Ingest --> Commands
+    API --> Finance["Property forecasts and exports"]
+    Finance --> DB
+    API --> Owner["Owner session and test plans"]
+    Owner --> DB
     API --> Access["Household access and property scope"]
     Access --> Commands["Workspace commands and queries"]
     Commands --> DB[("SQLite or PostgreSQL")]
@@ -21,7 +27,7 @@ flowchart LR
 
 ### Ownership and authorization
 
-An unclaimed workspace accepts loopback access or an installation token. Creating the owner closes this setup path. Household accounts have owner, editor or viewer permissions over **all** properties in the installation. Browser sessions expire after eight hours. Native clients can use an individually revocable device token over HTTPS. The server verifies credentials, request origin and role, including inside the transaction that changes records. Account records, session digests and sign-in limits stay out of public snapshots. See [household access](docs/household.md).
+An unclaimed workspace accepts loopback access or an installation token. Creating the owner closes this setup path. Household accounts have owner, editor or viewer permissions over **all** properties in the installation. Browser sessions expire after eight hours. Native clients can use an individually revocable device token over HTTPS. The server verifies credentials, request origin and role, including inside the transaction that changes records. Account credentials, session digests, device and sensor keys, sign-in limits and test billing history stay out of public snapshots. See [household access](docs/household.md).
 
 ### SQL persistence
 
@@ -32,15 +38,24 @@ A service completion can update the booking, complete a task, record work, creat
 ### Planning and approval
 
 - **Rooms** group active equipment by floor. Moving an item updates its room and condition independently of its service and replacement assumptions.
-- **Maintenance** uses each property's local date. Assignment, snooze, rescheduling and recurrence are stored with the task. The web client displays due tasks and confirmed appointments. Browser reminders require an open app. An iCalendar download captures one snapshot.
+- **Maintenance** uses each property's local date. Assignment, snooze, rescheduling and recurrence are stored with the task. The web client displays due tasks and confirmed appointments. Browser reminders require an open app. The account’s local reminder lead applies to tasks, visits and the exported iCalendar snapshot.
 - **Suggestions** are derived from active equipment, condition, season, history and open work. Approvals and dismissals are checked against the current suggestions on the server. An optional forecast and bounded AI ranking influence review order. Neither can create a task.
 - **Documents** stay in SQL. Local extraction reads UTF-8 text and bounded PDF pages in a worker. Equipment, invoice and task changes require a separate confirmation and retain a source record. Duplicate checks run on the server.
+- **Property health** combines the current property's active equipment with condition assessments, open tasks due within 30 days or earlier, and linked alerts. The overview and local assistant derive it from the same records without storing another score.
 - **Assistant** answers use scoped records and selected excerpts with source references. Safety routing runs before optional provider calls. Conversation history belongs to the property and is visible to the household.
 - **Service** tracks contacts, draft requests, authorization, offers, quote approval, provider confirmation, changes and completion. Reopening terms invalidates the appointment and requires fresh approval. Sending messages, arranging visits and making payments stay with the homeowner.
 
+- **Financial planning** uses integer minor currency units, scenario inflation in basis points and property-local dates. Settings, annual budgets and renovation projects are scoped records. Expense links reconcile recorded spending with remaining work. The UI, [reports](docs/finance.md) and local assistant share calculations.
+- **Sensor connections** are property-scoped. The [write-only ingestion endpoint](docs/sensors.md) verifies a single revocable key against private metadata inside the SQL transaction. Manual readings and registered streams stay distinct. A household member with write access can create one review task per open alert. The evidence and the task retain separate completion states.
+- **Administration** records [simulated plan changes](docs/administration.md) in private household metadata. Only the owner browser session can see usage and history. Revisions and request IDs protect against stale or repeated changes. Ordinary local access remains unrestricted until the owner opts in.
+
 See the [workspace API](docs/workspace-api.md) for the current contract and [milestones](milestone.md) for acceptance evidence.
 
-## Hosted architecture
+## Private deployment
+
+The [release package](docs/deployment.md) uses the same build and domain code as local development. The hosted profile checks an HTTPS origin, a bootstrap token and verified PostgreSQL TLS before the process listens. The local Compose profile binds to host loopback and uses a persistent SQLite volume. The Kubernetes deployment uses shared PostgreSQL, cluster-local networking, mounted secrets, SQL readiness and process liveness probes. The portable backup command can rehearse a restore in memory. Replicas use the same SQL transaction lock for shared records.
+
+## Future multi-household architecture
 
 ### Application structure
 
@@ -117,7 +132,7 @@ Record costs individually or link them to completed work. Later forecasts use as
 | Contractor coordination | Persist each service request, quote, and booking as a state transition. Record authorization before contacting a provider and require explicit approval of the provider, scope, price, and time before confirming a booking. If details change, gather a new approval. Reconcile ambiguous provider replies before retrying an external action. |
 | Predictive alerts | Receive opt-in, timestamped sensor readings through adapters. Evaluate trends only once a reliable baseline is available. Link alerts to the observations and suggested follow-up. |
 | Five- to ten-year forecasts | Add editable replacement scenarios and cost ranges using confirmed inventory and expense history. |
-| Multiple properties | Use the existing membership model to scope access. Add property switching and subscription entitlements when needed. |
+| Multiple properties | The current property switcher shares household access across all properties. A hosted multi-household service must scope each query to the authorized household and its properties. |
 
 Reuse applicable patterns from Virtual Company for document processing, mailbox workflows, financial tracking, and approval records. Validate the integration boundaries before introducing any shared dependency.
 

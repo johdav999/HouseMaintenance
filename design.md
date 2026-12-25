@@ -14,6 +14,33 @@ These captures show the running web app in Edge with a fictional household. The 
 
 <img src="docs/local-calendar-mobile.png" alt="Maintenance calendar in the phone layout" width="320" />
 
+### Property health
+
+The overview lists each item once with the reason for its status. The name opens the record in its room. Missing condition information remains explicit.
+
+![Equipment review with task deadlines, recorded condition and unassessed items](docs/property-review.png)
+
+### Planning and prevention
+
+These screenshots use the same test household and uploaded invoice. The 20-year scenario uses high inflation, while the narrower view shows the default five-year outlook. They come from the web app. The native iPhone screens still need a simulator or device review.
+
+![Twenty-year outlook with paid costs, maintenance, replacements, renovation estimates and projected reserves](docs/finance-panel.png)
+
+<details>
+<summary>Phone layout, sensor history and owner controls</summary>
+
+<img src="docs/finance-mobile.png" alt="Five-year budget and cost breakdown at phone width" width="320" />
+
+The garage sensor reports a sustained humidity increase. The alert shows the recent measurements and baseline, with a link to the maintenance task created from it.
+
+![Garage sensor history with an explained humidity alert and linked review task](docs/sensor-monitoring.png)
+
+The owner can simulate a plan change and see how it affects access. The history includes the declined and approved test payments.
+
+![Household plan simulator, storage, account changes and payment history](docs/owner-plan.png)
+
+</details>
+
 ## Design principles
 
 Make the next useful action clear, keep property records easy to find, and use calm, precise language. Show dates, status and context together. Use icons to support labels, never as the only identifier. Reserve strong color for actions and attention.
@@ -50,6 +77,14 @@ The native iPhone app uses Today, Property, Tasks and Costs tabs. Today maps to 
 | Assistant and diagnosis | Separate saved conversations from structured troubleshooting. Keep sources expandable. Show the response method and distinguish urgent guidance from routine checks. |
 | Costs and service | Display property currency and recorded costs separately from estimates. Compare quotes by price or date. Separate owner approval, provider confirmation and final accounting. |
 | Household | Explain who can see the data before setup. Show a read-only notice for viewers. Hide unavailable editing controls. Display newly issued device credentials once. |
+
+## Financial, sensor and administration views
+
+- **Costs** keeps the expense ledger beside its input form. The forecast has independent horizon and inflation controls, a reserve summary and selectable year bars. Every bar has a labeled amount and a detailed breakdown. The full forecast is available as a scrollable table and a print view. Negative balances include a written shortfall year.
+- **Prevention** separates registered connections from manual readings. The selected stream shows the unit, age of the latest reading and baseline coverage. Alert cards link to the readings behind the finding and offer separate actions to schedule a review and dismiss the alert.
+- **Rooms** distinguishes unassessed equipment from good, fair and poor condition. The summary includes text totals and a filter that focuses the selected equipment in its room.
+- **Household** separates members and devices from owner-only plans and usage. Test payments carry a simulation notice and require confirmation. Unrestricted local use can be restored at any time.
+- The native iPhone screens use standard navigation, pickers, lists, forms and confirmation dialogs. Editing follows the signed-in member’s role. Report files, administration and credential management are available in the web interface.
 
 ## States and accessibility
 
