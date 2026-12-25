@@ -60,7 +60,9 @@ async function start() {
 }
 
 async function request(path, init, expected = 200) {
-  const response = await fetch(`${base}${path}`, { ...init, signal: AbortSignal.timeout(8000) });
+  const headers = new Headers(init?.headers);
+  if (init?.method && init.method !== "GET" && !headers.has("Origin")) headers.set("Origin", base);
+  const response = await fetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(8000) });
   assert.equal(response.status, expected, `${init?.method ?? "GET"} ${path}: ${await response.clone().text()}`);
   return response;
 }
@@ -79,6 +81,10 @@ try {
   stop = await start();
   await request("/");
   await request(pathname, undefined, 401);
+  await request(`${pathname}/session`, {
+    method: "POST",
+    headers: { ...authorization, Origin: "https://unrelated.example" },
+  }, 403);
   const loggedIn = await request(`${pathname}/session`, { method: "POST", headers: authorization }, 204);
   const cookie = loggedIn.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly/i);

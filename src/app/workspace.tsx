@@ -196,12 +196,12 @@ export function HouseWorkspace() {
         <div className="stack">
           {(!property || editor === "property") && <PropertyEditor pending={pending} onSave={addProperty} />}
           {editor === "equipment" && view && (
-            <EquipmentEditor key={view.property.id} {...view} onSaved={() => {
+            <EquipmentEditor key={`equipment-${view.property.id}`} {...view} onSaved={() => {
               setEditor(undefined);
               setSection("Property");
             }} />
           )}
-          {view && <div key={view.property.id}>
+          {view && <div key={`section-${view.property.id}`}>
             {activeSection === "Overview" && <Overview {...view} navigate={navigate} />}
             {activeSection === "Property" && <PropertyView {...view} />}
             {activeSection === "Maintenance" && <MaintenanceView {...view} />}

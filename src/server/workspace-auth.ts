@@ -29,10 +29,18 @@ function validSession(candidate: string) {
 
 function workspaceOrigin(request: Request): URL | undefined {
   const configured = process.env.HOUSEMAINTENANCE_PUBLIC_ORIGIN;
-  if (!configured) return new URL(request.url);
   try {
-    const url = new URL(configured);
-    if (url.protocol === "https:" && (configured === url.origin || configured === `${url.origin}/`)) return url;
+    if (configured) {
+      const url = new URL(configured);
+      if (url.protocol === "https:" && (configured === url.origin || configured === `${url.origin}/`)) return url;
+      return undefined;
+    }
+
+    const url = new URL(request.url);
+    const host = request.headers.get("host");
+    if (!host) return url;
+    if (!/^(?:\[[a-f\d:.]+\]|[a-z\d.-]+)(?::\d{1,5})?$/i.test(host)) return undefined;
+    return new URL(`${url.protocol}//${host}`);
   } catch {
     return undefined;
   }
