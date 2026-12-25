@@ -9,6 +9,7 @@ interface Attachment {
   name: string;
   size: number;
   createdAt: string;
+  duplicate?: boolean;
 }
 
 const kinds: Record<Attachment["type"], string> = {
@@ -18,10 +19,13 @@ const kinds: Record<Attachment["type"], string> = {
   other: "Other document",
 };
 
-export function Documents({ propertyId, assetId }: { propertyId: string; assetId: string }) {
+export function Documents({ propertyId, assetId, canWrite = true, canDelete = canWrite }: {
+  propertyId: string; assetId: string; canWrite?: boolean; canDelete?: boolean;
+}) {
   const [attachments, setAttachments] = useState<Attachment[]>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const query = new URLSearchParams({ propertyId, assetId }).toString();
 
   useEffect(() => {
@@ -44,6 +48,7 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
   async function upload(data: FormData) {
     setPending(true);
     setError("");
+    setNotice("");
     data.set("propertyId", propertyId);
     data.set("assetId", assetId);
     try {
@@ -51,7 +56,8 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
         method: "POST",
         body: data,
       }));
-      setAttachments((current) => [attachment, ...(current ?? [])]);
+      setAttachments((current) => [attachment, ...(current ?? []).filter((item) => item.id !== attachment.id)]);
+      if (attachment.duplicate) setNotice("This file is already attached to this equipment.");
       return true;
     } catch (cause) {
       setError(messageOf(cause));
@@ -65,6 +71,7 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
     if (!window.confirm(`Remove “${document.name}” from this equipment record?`)) return;
     setPending(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch(attachmentUrl(document.id), {
         method: "DELETE",
@@ -83,6 +90,7 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
   return (
     <div className="stack">
       {error && <p className="notice error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
       {!attachments && !error && <p role="status">Loading documents…</p>}
       {attachments?.length === 0 && <p className="muted">No documents attached to this equipment.</p>}
       <ul className="record-list">
@@ -91,11 +99,11 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
             <a className="text-button" href={attachmentUrl(item.id)}>{item.name}</a>
             <p className="muted small">{kinds[item.type]} · {displayDate(item.createdAt)} · {Math.ceil(item.size / 1024)} KB</p>
           </div>
-          <button className="text-button" type="button" disabled={pending} aria-label={`Remove ${item.name}`}
-            onClick={() => void remove(item)}>Remove</button>
+          {canDelete && <button className="text-button" type="button" disabled={pending} aria-label={`Remove ${item.name}`}
+            onClick={() => void remove(item)}>Remove</button>}
         </li>)}
       </ul>
-      <details>
+      {canWrite && <details>
         <summary>Attach a document</summary>
         <Editor label="Save document" pending={pending || !attachments} onSave={upload}>
           <Field label="Document type">
@@ -106,7 +114,7 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
           <Field label="File"><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt" required /></Field>
           <p className="muted small">PDF, photo, or text file up to 8 MB.</p>
         </Editor>
-      </details>
+      </details>}
     </div>
   );
 }

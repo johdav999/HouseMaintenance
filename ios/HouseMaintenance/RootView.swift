@@ -56,14 +56,14 @@ struct PropertyView: View {
                     }
                     if let property = store.property { Text(property.location).foregroundStyle(.secondary) }
                 } else { Text("No property yet.") }
-                NavigationLink("Add property") { AddPropertyView() }
+                if store.isOwner { NavigationLink("Add property") { AddPropertyView() } }
             }
             Section("Equipment") {
                 if store.assets.isEmpty { Text("No equipment yet.") }
                 ForEach(store.assets) { asset in VStack(alignment: .leading) { Text(asset.name); Text("\(asset.category) · \(asset.location)").font(.caption).foregroundStyle(.secondary) } }
             }
-            NavigationLink("Add equipment") { AddAssetView() }.disabled(store.property == nil)
-            NavigationLink("Review photo evidence") { EvidenceView() }.disabled(store.property == nil)
+            if store.canWrite { NavigationLink("Add equipment") { AddAssetView() }.disabled(store.property == nil) }
+            if store.canWrite { NavigationLink("Review photo evidence") { EvidenceView() }.disabled(store.property == nil) }
         }.navigationTitle("Property").refreshable { await store.refresh() }
     }
 }
@@ -76,7 +76,7 @@ struct TasksView: View {
             ForEach(store.tasks) { task in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(task.title).font(.headline); Text("\(task.dueOn) · \(task.status.capitalized)").foregroundStyle(.secondary); Text(task.reason).font(.caption)
-                    if task.status == "open" { Button("Mark complete") { Task { await store.send(["type": "completeTask", "propertyId": task.propertyId, "taskId": task.id]) } }.disabled(store.loading) }
+                    if store.canWrite && task.status == "open" { Button("Mark complete") { Task { await store.send(["type": "completeTask", "propertyId": task.propertyId, "taskId": task.id]) } }.disabled(store.loading) }
                 }.padding(.vertical, 4)
             }
         }.navigationTitle("Tasks").refreshable { await store.refresh() }
@@ -91,7 +91,7 @@ struct CostsView: View {
             ForEach(store.expenses) { expense in
                 HStack { VStack(alignment: .leading) { Text(expense.description); Text(expense.date).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(Money.display(expense.amountMinor, currency: expense.currency)) }
             }
-            NavigationLink("Record cost") { AddCostView() }.disabled(store.property == nil)
+            if store.canWrite { NavigationLink("Record cost") { AddCostView() }.disabled(store.property == nil) }
             NavigationLink("Cost forecast") { ForecastView() }
         }.navigationTitle("Costs").refreshable { await store.refresh() }
     }
@@ -103,7 +103,7 @@ struct AddAssetView: View {
     var body: some View {
         Form { TextField("Name", text: $name); TextField("Category", text: $category); TextField("Location", text: $location)
             Button("Save equipment") { if let id = store.property?.id { Task { await store.send(["type": "addAsset", "propertyId": id, "name": name, "category": category, "location": location]) } } }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || category.isEmpty || location.isEmpty || store.loading)
-        }.navigationTitle("Add equipment")
+        }.disabled(!store.canWrite).navigationTitle("Add equipment")
     }
 }
 
@@ -116,7 +116,7 @@ struct AddCostView: View {
                 let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: store.property?.timeZone ?? "") ?? .current; formatter.dateFormat = "yyyy-MM-dd"
                 Task { await store.send(["type": "addExpense", "propertyId": property.id, "description": description, "amountMinor": minor, "date": formatter.string(from: date)]) }
             } }.disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.property.flatMap { Money.minorUnits(from: amount, currency: $0.currency) } == nil || store.loading)
-        }.navigationTitle("Record cost")
+        }.disabled(!store.canWrite).navigationTitle("Record cost")
     }
 }
 
@@ -124,7 +124,7 @@ struct DiagnoseView: View {
     @EnvironmentObject var store: Store
     @State private var symptoms = ""
     var body: some View {
-        Form { Section("Describe the issue") { TextField("Symptoms", text: $symptoms, axis: .vertical); Button("Get guidance") { if let id = store.property?.id { Task { await store.send(["type": "addDiagnosis", "propertyId": id, "symptoms": symptoms]) } } }.disabled(symptoms.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.property == nil || store.loading) }
+        Form { if store.canWrite { Section("Describe the issue") { TextField("Symptoms", text: $symptoms, axis: .vertical); Button("Get guidance") { if let id = store.property?.id { Task { await store.send(["type": "addDiagnosis", "propertyId": id, "symptoms": symptoms]) } } }.disabled(symptoms.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.property == nil || store.loading) } }
             Section("Guidance") { Text("Guidance does not replace a qualified professional. For immediate danger, contact emergency services.").font(.caption); if store.diagnoses.isEmpty { Text("No guidance yet.") }; ForEach(store.diagnoses.reversed()) { diagnosis in VStack(alignment: .leading, spacing: 8) { Text(diagnosis.urgency.capitalized).font(.headline); Text(diagnosis.summary); ForEach(diagnosis.checks, id: \.self) { Text("• \($0)") }; ForEach(diagnosis.questions, id: \.self) { Text($0) }; ForEach(diagnosis.sources, id: \.self) { Text($0).font(.caption) } } } }
         }.navigationTitle("Diagnose")
     }
@@ -135,8 +135,8 @@ struct SettingsView: View {
     @State private var url = ""; @State private var token = ""; @State private var demo = true
     var body: some View {
         Form { Toggle("Demo mode", isOn: $demo); TextField("Server URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled(); SecureField("Bearer token (optional)", text: $token).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Save and connect") { store.serverURL = url.trimmingCharacters(in: .whitespacesAndNewlines); store.token = token; store.demoMode = demo; Task { await store.refresh() } }
-            Text("The token is stored in the device Keychain. Use a server reachable from this iPhone.").font(.caption).foregroundStyle(.secondary)
+            Button("Save and connect") { store.serverURL = url.trimmingCharacters(in: .whitespacesAndNewlines); store.token = token; store.demoMode = demo; store.workspace = nil; Task { await store.refresh() } }
+            Text("In the web app, sign in and open Household > Personal device token. Generate a token, copy it once, and paste it here with the HTTPS server address. The token is stored in this device Keychain and has your household role.").font(.caption).foregroundStyle(.secondary)
         }.navigationTitle("Settings").onAppear { url = store.serverURL; token = store.token; demo = store.demoMode }
     }
 }

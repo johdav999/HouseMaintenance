@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Alert, Asset, Diagnosis, ForecastYear, Reading, Workspace } from "../domain/workspace";
 import { currentDate, plusMonths } from "./workspace-validation";
 
-export function planAsset(workspace: Workspace, asset: Asset, timeZone: string) {
+export function planAsset(workspace: Workspace, asset: Asset, timeZone: string, previous?: Asset) {
   const priorTasks = workspace.tasks.filter((task) =>
     task.assetId === asset.id && task.status === "open" && task.source !== "manual");
   workspace.tasks = workspace.tasks.filter((task) => !priorTasks.includes(task));
@@ -13,11 +13,15 @@ export function planAsset(workspace: Workspace, asset: Asset, timeZone: string) 
     .sort();
   const measuredFrom = history.at(-1) ?? asset.installedOn ?? currentDate(timeZone);
   if (asset.serviceIntervalMonths) {
+    const prior = priorTasks.find(task => task.source === "service");
+    const keepDueDate = prior && previous?.serviceIntervalMonths === asset.serviceIntervalMonths &&
+      previous.installedOn === asset.installedOn;
     workspace.tasks.push({
-      id: priorTasks.find((task) => task.source === "service")?.id ?? randomUUID(),
+      ...prior,
+      id: prior?.id ?? randomUUID(),
       propertyId: asset.propertyId, assetId: asset.id,
       title: `Service ${asset.name}`,
-      dueOn: plusMonths(measuredFrom, asset.serviceIntervalMonths),
+      dueOn: keepDueDate ? prior.dueOn : plusMonths(measuredFrom, asset.serviceIntervalMonths),
       reason: `Recorded service interval of ${asset.serviceIntervalMonths} months.`,
       status: "open", intervalMonths: asset.serviceIntervalMonths, source: "service",
     });
@@ -25,11 +29,13 @@ export function planAsset(workspace: Workspace, asset: Asset, timeZone: string) 
   if (asset.warrantyExpiresOn && !workspace.tasks.some((task) =>
     task.assetId === asset.id && task.source === "warranty" && task.status === "completed" &&
     task.dueOn === asset.warrantyExpiresOn)) {
+    const prior = priorTasks.find(task => task.source === "warranty");
     workspace.tasks.push({
-      id: priorTasks.find((task) => task.source === "warranty")?.id ?? randomUUID(),
+      ...prior,
+      id: prior?.id ?? randomUUID(),
       propertyId: asset.propertyId, assetId: asset.id,
       title: `Review ${asset.name} warranty`,
-      dueOn: asset.warrantyExpiresOn,
+      dueOn: prior && previous?.warrantyExpiresOn === asset.warrantyExpiresOn ? prior.dueOn : asset.warrantyExpiresOn,
       reason: "Recorded warranty expiration. Review coverage before the deadline.",
       status: "open", source: "warranty",
     });

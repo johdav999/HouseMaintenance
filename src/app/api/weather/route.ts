@@ -7,7 +7,7 @@ function failure(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const denial = authorizeWorkspace(request);
+  const denial = await authorizeWorkspace(request, "read");
   if (denial) return denial;
 
   let input: { propertyId?: unknown; city?: unknown } | null;

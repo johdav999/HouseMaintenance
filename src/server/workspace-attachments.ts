@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
-import { connectWorkspaceDatabase } from "./workspace-store";
+import { readMetadata, withDatabaseTransaction } from "./workspace-database.mjs";
+import type { Transaction } from "./workspace-database.mjs";
 import { WorkspaceError } from "./workspace-validation";
 
 export const attachmentMaxBytes = 8 * 1024 * 1024;
@@ -24,21 +24,18 @@ export interface AttachmentScope {
   assetId: string;
 }
 
-const metadataColumns = "id, property_id AS propertyId, asset_id AS assetId, type, name, mime_type AS mimeType, size, created_at AS createdAt";
+const metadataColumns = `id, property_id AS "propertyId", asset_id AS "assetId", type, name,
+  mime_type AS "mimeType", size, created_at AS "createdAt"`;
+type AttachmentVerification = (metadata: ReadonlyMap<string, string>) => void;
 
-function transaction<T>(scope: AttachmentScope, write: boolean, action: (database: DatabaseSync) => T): T {
-  const database = connectWorkspaceDatabase();
-  try {
-    database.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
-    const asset = database.prepare("SELECT 1 FROM workspace_records WHERE kind = 'assets' AND id = ? AND property_id = ?")
-      .get(scope.assetId, scope.propertyId);
+function transaction<T>(scope: AttachmentScope, action: (database: Transaction) => Promise<T>, verify?: AttachmentVerification): Promise<T> {
+  return withDatabaseTransaction(async (database) => {
+    if (verify) verify(await readMetadata(database));
+    const [asset] = await database.all("SELECT 1 FROM workspace_records WHERE kind = 'assets' AND id = ? AND property_id = ?",
+      scope.assetId, scope.propertyId);
     if (!asset) throw new WorkspaceError("Asset was not found for this property.", 404);
-    const result = action(database);
-    database.exec("COMMIT");
-    return result;
-  } finally {
-    database.close();
-  }
+    return action(database);
+  });
 }
 
 function fileFormat(bytes: Buffer) {
@@ -77,14 +74,24 @@ function safeName(original: string, extension: string) {
   return `${cleaned || "document"}.${extension}`;
 }
 
-export function listAttachments(scope: AttachmentScope): Attachment[] {
-  return transaction(scope, false, (database) => database.prepare(`
+export function listAttachments(scope: AttachmentScope): Promise<Attachment[]> {
+  return transaction(scope, async (database) => await database.all(`
     SELECT ${metadataColumns} FROM workspace_attachments WHERE property_id = ? AND asset_id = ?
     ORDER BY created_at DESC, id
-  `).all(scope.propertyId, scope.assetId) as unknown as Attachment[]);
+  `, scope.propertyId, scope.assetId) as unknown as Attachment[]);
 }
 
-export function saveAttachment(scope: AttachmentScope, type: string, name: string, bytes: Buffer): Attachment {
+export function listPropertyAttachments(propertyId: string): Promise<Attachment[]> {
+  return withDatabaseTransaction(async (database) => {
+    const [property] = await database.all("SELECT 1 FROM workspace_properties WHERE id = ?", propertyId);
+    if (!property) throw new WorkspaceError("Property was not found.", 404);
+    return await database.all(`SELECT ${metadataColumns} FROM workspace_attachments WHERE property_id = ?
+      ORDER BY created_at DESC, id`, propertyId) as unknown as Attachment[];
+  });
+}
+
+export async function saveAttachment(scope: AttachmentScope, type: string, name: string, bytes: Buffer,
+  verify?: AttachmentVerification): Promise<Attachment & { duplicate: boolean }> {
   if (!fileTypes.includes(type as DocumentType)) throw new WorkspaceError("Choose a valid document type.");
   if (!bytes.length || bytes.length > attachmentMaxBytes) {
     throw new WorkspaceError("Choose a document between 1 byte and 8 MiB.", bytes.length ? 413 : 400);
@@ -92,34 +99,40 @@ export function saveAttachment(scope: AttachmentScope, type: string, name: strin
   const format = fileFormat(bytes);
   const attachment: Attachment = { ...scope, id: randomUUID(), type: type as DocumentType,
     name: safeName(name, format.extension), mimeType: format.mimeType, size: bytes.length, createdAt: new Date().toISOString() };
-  return transaction(scope, true, (database) => {
-    const usage = database.prepare("SELECT COALESCE(SUM(size), 0) AS bytes, COUNT(*) AS items FROM workspace_attachments").get();
+  return transaction(scope, async (database) => {
+    const [existing] = await database.all(`SELECT ${metadataColumns} FROM workspace_attachments
+      WHERE property_id = ? AND asset_id = ? AND size = ? AND file = ? ORDER BY created_at, id LIMIT 1`,
+    scope.propertyId, scope.assetId, bytes.length, bytes);
+    if (existing) return { ...existing as unknown as Attachment, duplicate: true };
+    const [usage] = await database.all("SELECT COALESCE(SUM(size), 0) AS bytes, COUNT(*) AS items FROM workspace_attachments");
     if (Number(usage?.bytes) + bytes.length > workspaceQuota || Number(usage?.items) >= 500) {
       throw new WorkspaceError("The workspace has reached its attachment quota.", 413);
     }
-    database.prepare(`
+    await database.run(`
       INSERT INTO workspace_attachments(id, property_id, asset_id, type, name, mime_type, size, created_at, file)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(attachment.id, scope.propertyId, scope.assetId, attachment.type, attachment.name,
+    `, attachment.id, scope.propertyId, scope.assetId, attachment.type, attachment.name,
       attachment.mimeType, attachment.size, attachment.createdAt, bytes);
-    return attachment;
-  });
+    return { ...attachment, duplicate: false };
+  }, verify);
 }
 
-export function readAttachment(scope: AttachmentScope, id: string): Attachment & { file: Uint8Array } {
-  return transaction(scope, false, (database) => {
-    const record = database.prepare(`
-      SELECT ${metadataColumns}, file FROM workspace_attachments WHERE property_id = ? AND asset_id = ? AND id = ?
-    `).get(scope.propertyId, scope.assetId, id);
-    if (!record) throw new WorkspaceError("Attachment was not found for this asset.", 404);
-    return record as unknown as Attachment & { file: Uint8Array };
-  });
+export async function readStoredAttachment(database: Transaction, scope: AttachmentScope, id: string) {
+  const [record] = await database.all(`
+    SELECT ${metadataColumns}, file FROM workspace_attachments WHERE property_id = ? AND asset_id = ? AND id = ?
+  `, scope.propertyId, scope.assetId, id);
+  if (!record) throw new WorkspaceError("Attachment was not found for this asset.", 404);
+  return record as unknown as Attachment & { file: Uint8Array };
 }
 
-export function removeAttachment(scope: AttachmentScope, id: string) {
-  transaction(scope, true, (database) => {
-    const removed = database.prepare("DELETE FROM workspace_attachments WHERE property_id = ? AND asset_id = ? AND id = ?")
-      .run(scope.propertyId, scope.assetId, id);
-    if (!removed.changes) throw new WorkspaceError("Attachment was not found for this asset.", 404);
-  });
+export function readAttachment(scope: AttachmentScope, id: string): Promise<Attachment & { file: Uint8Array }> {
+  return transaction(scope, database => readStoredAttachment(database, scope, id));
+}
+
+export function removeAttachment(scope: AttachmentScope, id: string, verify?: AttachmentVerification): Promise<void> {
+  return transaction(scope, async (database) => {
+    const removed = await database.run("DELETE FROM workspace_attachments WHERE property_id = ? AND asset_id = ? AND id = ?",
+      scope.propertyId, scope.assetId, id);
+    if (!removed) throw new WorkspaceError("Attachment was not found for this asset.", 404);
+  }, verify);
 }

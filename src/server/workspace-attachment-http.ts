@@ -17,7 +17,7 @@ export function attachmentFailure(error: unknown) {
 
 export async function boundedBody(request: Request, limit: number) {
   if (Number(request.headers.get("content-length")) > limit) {
-    throw new WorkspaceError("Request exceeds the attachment upload limit.", 413);
+    throw new WorkspaceError("Request exceeds the allowed size.", 413);
   }
   const reader = request.body?.getReader();
   if (!reader) throw new WorkspaceError("A request body is required.");
@@ -30,7 +30,7 @@ export async function boundedBody(request: Request, limit: number) {
       size += chunk.value.byteLength;
       if (size > limit) {
         await reader.cancel();
-        throw new WorkspaceError("Request exceeds the attachment upload limit.", 413);
+        throw new WorkspaceError("Request exceeds the allowed size.", 413);
       }
       chunks.push(chunk.value);
     }

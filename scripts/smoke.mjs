@@ -7,6 +7,22 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { testHouseholdWorkflows } from "./household-workflows.mjs";
+import { testPdfWorkflow } from "./test-pdf-workflow.mjs";
+
+const postgres = process.argv.includes("--postgres") ? process.env.HOUSEMAINTENANCE_TEST_POSTGRES_URL : "";
+if (process.argv.includes("--postgres")) {
+  if (!postgres) throw new Error("Provide an empty, disposable HOUSEMAINTENANCE_TEST_POSTGRES_URL for the PostgreSQL smoke check.");
+  const { Client } = await import("pg");
+  const client = new Client({ connectionString: postgres });
+  try {
+    await client.connect();
+    const result = await client.query("SELECT COUNT(*) AS count FROM pg_catalog.pg_tables WHERE schemaname = current_schema()");
+    assert.equal(Number(result.rows[0].count), 0, "Smoke tests require an empty PostgreSQL schema.");
+  } finally {
+    await client.end();
+  }
+}
 
 const portProbe = createServer();
 portProbe.listen(0, "127.0.0.1");
@@ -29,7 +45,9 @@ async function start() {
     env: {
       ...process.env,
       HOUSEMAINTENANCE_DEMO: "0",
-      HOUSEMAINTENANCE_DB_PATH: database,
+      HOUSEMAINTENANCE_DB_PATH: postgres ? "" : database,
+      HOUSEMAINTENANCE_DATABASE_URL: postgres,
+      HOUSEMAINTENANCE_BACKUP_DIR: "",
       HOUSEMAINTENANCE_ACCESS_TOKEN: token,
       HOUSEMAINTENANCE_PUBLIC_ORIGIN: "",
       OPENAI_API_KEY: "",
@@ -43,16 +61,27 @@ async function start() {
     await exited;
   };
   try {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    const deadline = Date.now() + 120_000;
+    let lastFailure = "no health response";
+    while (Date.now() < deadline) {
       if (server.exitCode !== null) throw new Error(`Next.js exited with ${server.exitCode}`);
-      const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1000) }).catch(() => undefined);
+      const response = await fetch(`${base}/api/health`, {
+        signal: AbortSignal.timeout(5000), headers: { Connection: "close" },
+      }).catch(error => {
+        lastFailure = error.cause?.code ?? error.message;
+        return undefined;
+      });
       if (response?.ok) {
         assert.deepEqual(await response.json(), { status: "ok" });
         return stop;
       }
-      await pause(250);
+      if (response) {
+        lastFailure = "HTTP " + response.status;
+        await response.body?.cancel();
+      }
+      await pause(500);
     }
-    throw new Error("Next.js did not become ready.");
+    throw new Error("Next.js did not become ready within 120 seconds. Last health check returned " + lastFailure + ".");
   } catch (error) {
     await stop();
     throw error;
@@ -62,8 +91,11 @@ async function start() {
 async function request(path, init, expected = 200) {
   const headers = new Headers(init?.headers);
   if (init?.method && init.method !== "GET" && !headers.has("Origin")) headers.set("Origin", base);
-  const response = await fetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(8000) });
-  assert.equal(response.status, expected, `${init?.method ?? "GET"} ${path}: ${await response.clone().text()}`);
+  const response = await fetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(20_000) });
+  if (response.status !== expected) {
+    const reason = response.ok ? "unexpected success" : (await response.clone().text()).slice(0, 500);
+    assert.equal(response.status, expected, `${init?.method ?? "GET"} ${path}: ${reason}`);
+  }
   return response;
 }
 
@@ -139,7 +171,18 @@ try {
   const file = await request(`/api/attachments/${saved.id}?${query}`, { headers: authorization });
   assert.match(file.headers.get("content-disposition"), /^attachment/);
   assert.equal(await file.text(), "Fixture service manual");
-  console.log("App smoke check passed (health, access, SQLite restart, maintenance, expenses, safety, and evidence).");
+  const verified = await testHouseholdWorkflows({
+    request, authorization, propertyId, assetId, documentId: saved.id, bootstrap: cookie.split(";")[0],
+  });
+  await testPdfWorkflow({ request, headers: verified.headers, propertyId, assetId });
+  await stop();
+  stop = await start();
+  const persisted = await (await request(pathname, { headers: verified.headers })).json();
+  assert.equal(persisted.access.role, "owner");
+  assert.equal(persisted.rooms[0].id, verified.roomId);
+  assert.equal(persisted.requests.find(row => row.id === verified.requestId).completion.expenseId, verified.expenseId);
+  assert.equal(persisted.conversations[0].turns.length, 2);
+  console.log(`App smoke check passed on ${postgres ? "PostgreSQL" : "SQLite"} (restarts, household roles, calendar, rooms, documents, assistant, safety, booking and costs).`);
 } finally {
   await stop();
   const files = await readdir(storage);

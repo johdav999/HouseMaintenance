@@ -2,7 +2,17 @@
 
 ![Desktop and iPhone design reference](docs/design-reference.png)
 
-The reference illustrates a restrained residential management workspace. It uses fictional names, dates, and amounts. The [SwiftUI project](ios/README.md) implements the iPhone experience for simulator and device validation.
+The original design reference uses fictional names, dates and amounts. The [SwiftUI project](ios/README.md) implements the native iPhone experience for simulator and device validation.
+
+## Local release screenshots
+
+These captures show the running web app in Edge with a fictional household. The narrow view uses the responsive website at 390 CSS pixels. The calendar export, agenda, assignments and snooze controls all use the same property schedule.
+
+![Desktop overview with maintenance, equipment counts and recent costs](docs/local-overview.png)
+
+![Maintenance calendar with the monthly agenda and upcoming work](docs/local-calendar.png)
+
+<img src="docs/local-calendar-mobile.png" alt="Maintenance calendar in the phone layout" width="320" />
 
 ## Design principles
 
@@ -24,18 +34,22 @@ Use a system sans-serif font, medium-weight headings, 16px body text, and a cons
 
 ## Navigation and layout
 
-On desktop, a persistent left rail contains Overview, Property, Maintenance, Diagnose and Costs. The Overview opens as **My Home**, with Add equipment in the header. The main column shows upcoming maintenance; a narrower column shows Needs attention and Recent costs. Each row opens the underlying record.
+The desktop rail lists **Overview**, **Property**, **Rooms**, **Maintenance**, **Documents**, **Assistant**, **Diagnose**, **Costs**, **Service**, **Prevention** and **Household**. Show the signed-in member and role below the navigation. The property switcher changes all property-specific content together. Household settings apply to the entire installation.
 
-On iPhone, use a native-style navigation bar and bottom tabs: Today, Property, Tasks and Costs. Today maps to web Overview, Tasks maps to Maintenance, and Diagnose is a visible action on Today. Detail screens have a back action and preserve the originating context. Respect the bottom safe area and keep primary actions reachable.
+At 1200px and above the overview uses two content columns. The summary shows due work, open tasks, active equipment and upcoming visits. Each figure opens the corresponding view. A narrower viewport places supporting panels below the main column. Below 768px the rail becomes a **Menu** button above the page title. Collapse multi-field forms and let actions wrap. Keep date, currency, role and permission status readable without horizontal scrolling.
 
-At widths of 1200px and above use the rail and two content columns. From 768–1199px retain navigation and collapse supporting content below the main column. Below 768px use a compact navigation control and one column; the responsive website remains usable independently of the proposed native iPhone experience. Tables become labelled stacked records, retaining sorting and filtering controls; avoid horizontal scrolling for essential actions.
+The native iPhone app uses Today, Property, Tasks and Costs tabs. Today maps to Overview. Tasks maps to Maintenance. Use a standard back action for details, respect the bottom safe area and keep primary actions reachable. The responsive web interface provides the complete local release on phone-sized screens. Native expansion is planned separately.
 
 ## Core workflows
 
-* **Add equipment:** open the form from My Home or Property; enter identifying details and optional dates, then save. Show field-level errors and return to the saved equipment record.
-* **Maintain:** open a task, review its due date and associated equipment, then record completion or edit the schedule. Confirm the saved status and show the next due date when applicable.
-* **Diagnose:** start from navigation or Today, select relevant equipment and describe the issue. Present guidance and its limitations clearly, with a route back to the equipment record.
-* **Costs and warranties:** open a record to review associated dates, documents and costs; provide an obvious edit action. Attention indicators link to the relevant record.
+| Area | Interaction and feedback |
+| --- | --- |
+| Equipment and rooms | Add equipment from Overview, Property or Rooms. Search the floor view for a room, model or equipment name. A selected room shows condition, last work, warranty and next task. A separate form moves equipment without changing the service plan. |
+| Maintenance | Select a date to read its agenda, move between months or return to today. Use the filtered task list to assign, snooze, reschedule and complete work. Display the proposed date and reason alongside each suggestion. |
+| Documents | Search by filename, equipment, document type or text. Keep the original file and extracted fields available during review. Show the source page where available and require confirmation before saving. |
+| Assistant and diagnosis | Separate saved conversations from structured troubleshooting. Keep sources expandable. Show the response method and distinguish urgent guidance from routine checks. |
+| Costs and service | Display property currency and recorded costs separately from estimates. Compare quotes by price or date. Separate owner approval, provider confirmation and final accounting. |
+| Household | Explain who can see the data before setup. Show a read-only notice for viewers. Hide unavailable editing controls. Display newly issued device credentials once. |
 
 ## States and accessibility
 

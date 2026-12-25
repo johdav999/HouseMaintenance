@@ -1,3 +1,8 @@
+import type { HouseholdAccess } from "./household";
+import type { Conversation, DocumentApplication, IntelligenceCommand } from "./intelligence";
+import type { Contractor, QuoteDetails, ServiceCommand, ServiceDetails } from "./service";
+import type { DismissedSuggestion, Room, UpkeepAssetFields, UpkeepCommand, UpkeepTaskFields } from "./upkeep";
+
 export interface Property {
   id: string;
   name: string;
@@ -11,7 +16,7 @@ export interface ScopedRecord {
   propertyId: string;
 }
 
-export interface AssetDetails {
+export interface AssetDetails extends UpkeepAssetFields {
   name: string;
   category: string;
   location: string;
@@ -30,7 +35,7 @@ export interface Asset extends ScopedRecord, AssetDetails {
   retiredOn?: string;
 }
 
-export interface Task extends ScopedRecord {
+export interface Task extends ScopedRecord, UpkeepTaskFields {
   assetId?: string;
   title: string;
   reason: string;
@@ -50,6 +55,8 @@ export interface HistoryEntry extends ScopedRecord {
 }
 
 export interface Expense extends ScopedRecord {
+  sourceAttachmentId?: string;
+  serviceRequestId?: string;
   assetId?: string;
   description: string;
   amountMinor: number;
@@ -69,7 +76,7 @@ export interface Diagnosis extends ScopedRecord {
   sources: string[];
 }
 
-export interface Quote {
+export interface Quote extends QuoteDetails {
   id: string;
   provider: string;
   scope: string;
@@ -77,11 +84,11 @@ export interface Quote {
   appointmentOn: string;
 }
 
-export interface ServiceRequest extends ScopedRecord {
+export interface ServiceRequest extends ScopedRecord, ServiceDetails {
   assetId?: string;
   description: string;
   createdAt: string;
-  status: "draft" | "authorized" | "approved" | "completed" | "cancelled";
+  status: "draft" | "authorized" | "approved" | "booked" | "completed" | "cancelled";
   quotes: Quote[];
   authorizedAt?: string;
   approvedQuoteId?: string;
@@ -124,6 +131,12 @@ export interface ForecastYear {
 }
 
 export interface Workspace {
+  access?: HouseholdAccess;
+  rooms: Room[];
+  dismissedSuggestions: DismissedSuggestion[];
+  contractors: Contractor[];
+  conversations: Conversation[];
+  documentApplications: DocumentApplication[];
   properties: Property[];
   assets: Asset[];
   tasks: Task[];
@@ -139,6 +152,9 @@ export interface Workspace {
 type PropertyCommand = { propertyId: string };
 
 export type WorkspaceCommand =
+  | UpkeepCommand
+  | ServiceCommand
+  | IntelligenceCommand
   | ({ type: "addProperty" } & Omit<Property, "id">)
   | ({ type: "updateProperty" } & PropertyCommand & Omit<Property, "id">)
   | ({ type: "addAsset" } & PropertyCommand & AssetDetails)
@@ -146,13 +162,8 @@ export type WorkspaceCommand =
   | ({ type: "retireAsset"; assetId: string; retiredOn?: string } & PropertyCommand)
   | ({ type: "addTask"; assetId?: string; title: string; reason: string; dueOn: string; intervalMonths?: number } & PropertyCommand)
   | ({ type: "completeTask"; taskId: string; completedOn?: string; notes?: string } & PropertyCommand)
-  | ({ type: "addExpense" } & Omit<Expense, "id" | "currency">)
+  | ({ type: "addExpense" } & Omit<Expense, "id" | "currency" | "sourceAttachmentId" | "serviceRequestId">)
   | ({ type: "removeExpense"; expenseId: string } & PropertyCommand)
   | ({ type: "addDiagnosis"; assetId?: string; symptoms: string } & PropertyCommand)
-  | ({ type: "addRequest"; assetId?: string; description: string } & PropertyCommand)
-  | ({ type: "authorizeRequest"; requestId: string; approved: true } & PropertyCommand)
-  | ({ type: "addQuote"; requestId: string } & PropertyCommand & Omit<Quote, "id">)
-  | ({ type: "approveQuote"; requestId: string; quoteId: string; approved: true } & PropertyCommand)
-  | ({ type: "completeRequest" | "cancelRequest"; requestId: string } & PropertyCommand)
   | ({ type: "addReading" } & Omit<Reading, "id">)
   | ({ type: "dismissAlert"; alertId: string } & PropertyCommand);

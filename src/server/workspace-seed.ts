@@ -3,7 +3,8 @@ import { currentDate, plusMonths } from "./workspace-validation";
 
 export function emptyWorkspace(): Workspace {
   return { properties: [], assets: [], tasks: [], history: [], expenses: [], diagnoses: [], requests: [],
-    readings: [], alerts: [], forecast: [] };
+    readings: [], alerts: [], forecast: [], rooms: [], dismissedSuggestions: [], contractors: [],
+    conversations: [], documentApplications: [] };
 }
 
 export function demoWorkspace(): Workspace {
@@ -13,19 +14,31 @@ export function demoWorkspace(): Workspace {
   const today = currentDate(timeZone);
   const scope = { propertyId };
   workspace.properties.push({ id: propertyId, name: "Birchwood House", location: "Stockholm, Sweden", timeZone, currency: "SEK" });
+  workspace.rooms.push(
+    { ...scope, id: "demo-utility", name: "Utility room", floor: "Ground floor" },
+    { ...scope, id: "demo-laundry", name: "Laundry room", floor: "Ground floor" },
+    { ...scope, id: "demo-attic", name: "Attic", floor: "Upper floor" },
+    { ...scope, id: "demo-roof", name: "Roofline", floor: "Exterior" },
+  );
   workspace.assets.push(
     { ...scope, id: "demo-heat-pump", name: "Air-source heat pump", category: "Heating", location: "Utility room",
+      roomId: "demo-utility", condition: "good",
       manufacturer: "Demo Climate", model: "HP-08", installedOn: plusMonths(today, -72), warrantyExpiresOn: plusMonths(today, 3),
       serviceIntervalMonths: 12, serviceCostMinor: 240_000, replacementCostMinor: 12_500_000, lifespanYears: 13 },
     { ...scope, id: "demo-gutters", name: "Roof gutters", category: "Exterior", location: "Roofline",
+      roomId: "demo-roof", condition: "fair",
       installedOn: plusMonths(today, -210), serviceIntervalMonths: 6, serviceCostMinor: 135_000,
       replacementCostMinor: 2_500_000, lifespanYears: 20 },
     { ...scope, id: "demo-water-heater", name: "Water heater", category: "Plumbing", location: "Laundry room",
+      roomId: "demo-laundry", condition: "good",
       manufacturer: "Demo Water", model: "WH-200", installedOn: plusMonths(today, -120),
       serviceIntervalMonths: 12, serviceCostMinor: 150_000, replacementCostMinor: 2_400_000, lifespanYears: 13 },
     { ...scope, id: "demo-ventilation", name: "Ventilation unit", category: "Ventilation", location: "Attic",
+      roomId: "demo-attic", condition: "good",
       model: "Demo V-4", installedOn: plusMonths(today, -35), serviceIntervalMonths: 6, serviceCostMinor: 85_000,
       replacementCostMinor: 4_800_000, lifespanYears: 15 },
+    { ...scope, id: "demo-roof-cover", name: "Pitched roof", category: "Roof", location: "Roofline",
+      roomId: "demo-roof", condition: "unknown" },
   );
   workspace.tasks.push(
     { ...scope, id: "demo-service", assetId: "demo-heat-pump", title: "Service the heat pump", dueOn: today,

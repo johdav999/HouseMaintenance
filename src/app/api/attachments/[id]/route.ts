@@ -1,6 +1,6 @@
 import { attachmentFailure, attachmentHeaders, attachmentScope, boundedBody } from "../../../../server/workspace-attachment-http";
 import { readAttachment, removeAttachment } from "../../../../server/workspace-attachments";
-import { authorizeWorkspace } from "../../../../server/workspace-auth";
+import { authorizeWorkspace, resolveAccess } from "../../../../server/workspace-auth";
 import { requiredText, WorkspaceError } from "../../../../server/workspace-validation";
 
 export const runtime = "nodejs";
@@ -16,11 +16,11 @@ async function target(request: Request, context: RouteContext) {
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const denial = authorizeWorkspace(request);
+  const denial = await authorizeWorkspace(request);
   if (denial) return denial;
   try {
     const { id, scope } = await target(request, context);
-    const attachment = readAttachment(scope, id);
+    const attachment = await readAttachment(scope, id);
     const encoded = encodeURIComponent(attachment.name).replace(/['()*]/g, (character) =>
       "%" + character.charCodeAt(0).toString(16).toUpperCase());
     return new Response(new Uint8Array(attachment.file), {
@@ -39,7 +39,7 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(request: Request, context: RouteContext) {
-  const denial = authorizeWorkspace(request);
+  const denial = await authorizeWorkspace(request, "owner");
   if (denial) return denial;
   try {
     if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")) {
@@ -52,7 +52,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     } catch { /* Missing or invalid confirmation is rejected below. */ }
     if (!confirmed) throw new WorkspaceError("Confirm deletion before removing the attachment.");
     const { id, scope } = await target(request, context);
-    removeAttachment(scope, id);
+    await removeAttachment(scope, id, metadata => resolveAccess(request, metadata, "owner"));
     return new Response(null, { status: 204, headers: attachmentHeaders });
   } catch (error) {
     return attachmentFailure(error);

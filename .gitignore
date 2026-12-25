@@ -3,6 +3,12 @@
 /out/
 /coverage/
 /.data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+housemaintenance-????-??-??T*.json
+housemaintenance-????-??-??T*.json.*.tmp
 /ios/*.xcodeproj/
 /ios/DerivedData/
 *.tsbuildinfo

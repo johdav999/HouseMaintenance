@@ -1,51 +1,75 @@
 # House Maintenance
 
-House Maintenance helps homeowners keep an equipment inventory, plan upkeep, review problems, compare service quotes, and budget for repairs and replacements.
+House Maintenance helps one household keep track of its properties, equipment, maintenance, documents, appointments and costs. It runs on a local computer with SQLite or PostgreSQL. You can use the web app without a hosted account, cloud database or AI key.
 
-## Run the web app
+## Run locally
 
-Use the latest Node.js 22 release or Node.js 24. From the repository root, run:
+Use the latest Node.js 22 release or Node.js 24. Install the locked dependencies from the repository root.
 
 ```sh
 npm ci
+```
+
+A fresh database starts with a fictional property. To start empty, set `HOUSEMAINTENANCE_DEMO=0` in `.env.local` **before the first launch**. The default SQLite file is `.data/workspace.sqlite`. If this checkout is in OneDrive or another shared folder, set `HOUSEMAINTENANCE_DB_PATH` to an absolute path in a private, unsynced directory first. Use a separate private folder for backups too. For an existing installation, make an [offline pre-upgrade copy](docs/local-database.md) before starting this version.
+
+```sh
 npm run dev
 ```
 
-Open [House Maintenance](http://127.0.0.1:3000). A fresh database loads a fictional home. Set `HOUSEMAINTENANCE_DEMO=0` before the first launch to start with a blank workspace.
+Open [House Maintenance](http://127.0.0.1:3000). For a production build on the same computer, run `npm run build` then `npm start`. Both modes bind to loopback.
 
-The Node.js server stores property records and equipment documents in `.data/workspace.sqlite` by default. See [.env.example](.env.example) for settings, and the [workspace API](docs/workspace-api.md) for access and backup instructions.
+1. Explore the sample home or add your own property under **Property**.
+2. Before sharing access, open **Household** and set up an owner. Save the password securely. There is no email recovery service.
+3. Add people as editors or viewers. Every member can see all properties in this installation.
+4. See [settings](.env.example), [access and devices](docs/household.md), and [local SQL, migration and backups](docs/local-database.md) for additional options.
+
+### Windows with more than one Node.js version
+
+The PowerShell launcher selects the newest supported Node.js on PATH for one command. It restores the original environment when that command finishes. Run `check` to see the selected runtime. Use `ci` on a fresh checkout, then `dev` to run the app.
+
+```powershell
+.\scripts\local.ps1 check
+.\scripts\local.ps1 ci
+.\scripts\local.ps1 dev
+```
+
+The same launcher accepts `lint`, `test`, `build`, `smoke` and `start`. Pass `-NodePath` with the full location of a particular node.exe if needed.
+
+## Homeowner workflows
+
+| Area | What you can do |
+| --- | --- |
+| [Rooms and equipment](docs/upkeep.md) | Find rooms by floor, move equipment, record condition and check service history. |
+| [Maintenance](docs/upkeep.md) | Review seasonal suggestions, assign, reschedule, snooze or complete tasks. Export a calendar with alarms. Enable browser reminders while the app is open. |
+| [Documents](docs/intelligence.md) | Search archived text and PDF pages. Check extracted details before applying equipment changes, expenses or tasks. |
+| [Assistant](docs/intelligence.md) | Ask follow-up questions about the selected home, check sources and review shared conversation history. |
+| [Service](docs/service.md) | Maintain a contractor list, prepare a draft, compare quotes, approve terms, record a confirmed booking and reconcile the expense. |
+| Costs and prevention | Track spending, forecast maintenance and replacements, review warranty deadlines, enter sensor readings and check alerts. |
+
+Local rules, document search and assistant responses work without external services. Optional weather checks use Open-Meteo. Optional model-assisted review, transcription, ranking and answers require configured provider credentials. You control contact with contractors, sending email and confirming appointments. GitHub sync covers source commits only. The app does not synchronize household databases across machines.
 
 ## Run the iPhone app
 
-Generate and run the [SwiftUI project](ios/README.md) with Xcode on a Mac. Use its read-only demo or connect it to the same web server over HTTPS. Configure `HOUSEMAINTENANCE_ACCESS_TOKEN` on any server reachable beyond loopback. Keep the token in local configuration or the Cloud environment's secret settings.
-
-## What you can do
-
-- Add properties and equipment, review extracted details, and archive manuals, warranties, and invoices.
-- Generate service dates from confirmed intervals, complete recurring tasks, and review service history.
-- Record expenses and see maintenance and replacement estimates. Edit cost assumptions on equipment records.
-- Describe a problem and get equipment-aware troubleshooting with safety escalation.
-- Prepare service requests, open an email draft, record and approve quotes, and mark work complete after coordinating with the provider.
-- Record sensor measurements, review trend alerts, and check a city for freezing temperatures.
-
-Text evidence works locally. Photo, PDF, and voice extraction use the OpenAI API only when configured. Freeze forecasts query Open-Meteo when requested. Contractor emails and bookings are confirmed by the homeowner. The hosted, multi-household architecture is documented separately from this single-household installation.
+Generate the [SwiftUI project](ios/README.md) with Xcode on a Mac. Use its read-only demo or connect it to the same API over HTTPS. After setting up the household, create a personal device token in **Household**. The installation token stops working when an owner claims the workspace. The responsive web app provides the complete local workflows for milestones 7–14.
 
 ## Verify changes
 
 ```sh
 npm run lint
+npm test
 npm run build
 npm run smoke
 ```
 
-The production build includes TypeScript checks. The smoke check starts the built app with a temporary database and exercises the API across a restart. [GitHub Actions](.github/workflows/ci.yml) runs these checks on pushes and pull requests targeting `main`.
+The build includes TypeScript checks. Tests use synthetic data and mocked providers. Smoke starts the production app with a temporary SQLite database and checks authenticated workflows across restarts. See [PostgreSQL validation](docs/local-database.md#verify-the-database-workflow) for the opt-in PostgreSQL checks. [GitHub Actions](.github/workflows/ci.yml) runs the default suite for changes targeting `main`.
 
 ## Project documents
 
 | Document | Contents |
 | --- | --- |
 | [Product concept](compcept.md) | Homeowner workflows and market positioning |
-| [Architecture](architecture.md) | SQL-backed implementation and hosted architecture |
-| [Interface design](design.md) | Web and iPhone layouts, tokens, and visual reference |
-| [Implementation plan](milestone.md) | Milestones, acceptance evidence, and remaining validation |
-| [Local and Cloud development](docs/cloud-development.md) | GitHub sync, Cloud setup, and Windows scheduling |
+| [Architecture](architecture.md) | Local installation, SQL data model and future hosted architecture |
+| [Interface design](design.md) | Web and iPhone layouts, tokens and visual reference |
+| [Implementation plan](milestone.md) | Milestones, acceptance evidence and remaining validation |
+| [Workspace API](docs/workspace-api.md) | Commands, authentication, calendar, documents and service contracts |
+| [Local and Cloud development](docs/cloud-development.md) | GitHub sync, Cloud setup and Windows controls |

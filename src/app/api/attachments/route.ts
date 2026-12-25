@@ -1,24 +1,24 @@
 import { attachmentFailure, attachmentHeaders, attachmentScope, boundedBody } from "../../../server/workspace-attachment-http";
 import { attachmentMaxBytes, listAttachments, saveAttachment } from "../../../server/workspace-attachments";
-import { authorizeWorkspace } from "../../../server/workspace-auth";
+import { authorizeWorkspace, resolveAccess } from "../../../server/workspace-auth";
 import { requiredText, WorkspaceError } from "../../../server/workspace-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET(request: Request) {
-  const denial = authorizeWorkspace(request);
+export async function GET(request: Request) {
+  const denial = await authorizeWorkspace(request);
   if (denial) return denial;
   try {
     const scope = attachmentScope(new URL(request.url).searchParams);
-    return Response.json({ attachments: listAttachments(scope) }, { headers: attachmentHeaders });
+    return Response.json({ attachments: await listAttachments(scope) }, { headers: attachmentHeaders });
   } catch (error) {
     return attachmentFailure(error);
   }
 }
 
 export async function POST(request: Request) {
-  const denial = authorizeWorkspace(request);
+  const denial = await authorizeWorkspace(request, "write");
   if (denial) return denial;
   try {
     const contentType = request.headers.get("content-type") ?? "";
@@ -38,7 +38,8 @@ export async function POST(request: Request) {
     if (!(file instanceof File) || form.getAll("file").length !== 1) {
       throw new WorkspaceError("Choose exactly one file to attach.");
     }
-    const attachment = saveAttachment(scope, type, file.name, Buffer.from(await file.arrayBuffer()));
+    const attachment = await saveAttachment(scope, type, file.name, Buffer.from(await file.arrayBuffer()),
+      metadata => resolveAccess(request, metadata, "write"));
     return Response.json({ attachment }, { status: 201, headers: attachmentHeaders });
   } catch (error) {
     return attachmentFailure(error);

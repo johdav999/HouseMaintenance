@@ -12,7 +12,7 @@ function failure(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const denial = authorizeWorkspace(request);
+  const denial = await authorizeWorkspace(request, "write");
   if (denial) return denial;
 
   const contentType = request.headers.get("content-type") ?? "";

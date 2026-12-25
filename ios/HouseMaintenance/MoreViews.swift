@@ -28,13 +28,13 @@ struct SensorAlertsView: View {
     var alerts: [SensorAlert] { (store.workspace?.alerts ?? []).filter { $0.propertyId == store.property?.id } }
     var body: some View {
         List {
-            NavigationLink("Record reading") { AddReadingView() }.disabled(store.property == nil)
+            if store.canWrite { NavigationLink("Record reading") { AddReadingView() }.disabled(store.property == nil) }
             if alerts.isEmpty { Text("No sensor alerts.") }
             ForEach(alerts) { alert in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(alert.title).font(.headline); Text(alert.status.capitalized).font(.caption)
                     Text(alert.explanation); Text(alert.recommendation)
-                    if alert.status == "open" { Button("Dismiss") { Task { await store.send(["type": "dismissAlert", "propertyId": alert.propertyId, "alertId": alert.id]) } }.disabled(store.loading) }
+                    if store.canWrite && alert.status == "open" { Button("Dismiss") { Task { await store.send(["type": "dismissAlert", "propertyId": alert.propertyId, "alertId": alert.id]) } }.disabled(store.loading) }
                 }
             }
         }.navigationTitle("Sensor attention")
@@ -47,9 +47,10 @@ struct ServiceRequestsView: View {
     var requests: [ServiceRequest] { (store.workspace?.requests ?? []).filter { $0.propertyId == store.property?.id } }
     var body: some View {
         List {
-            Section("New request") {
+            if store.canWrite { Section("New request") {
                 TextField("Describe work needed", text: $description, axis: .vertical)
                 Button("Create draft") { if let id = store.property?.id { Task { await store.send(["type": "addRequest", "propertyId": id, "description": description]) } } }.disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.property == nil || store.loading)
+            }
             }
             Section("Requests") {
                 if requests.isEmpty { Text("No service requests.") }
@@ -64,28 +65,66 @@ struct ServiceRequestDetail: View {
     let request: ServiceRequest
     @State private var confirmingAuthorization = false
     @State private var quoteToApprove: Quote?
+    @State private var bookingReference = ""
+    @State private var confirmingBooking = false
+    @State private var confirmingCompletion = false
     var current: ServiceRequest { store.workspace?.requests?.first(where: { $0.id == request.id }) ?? request }
+    var today: String { dateOnly(Date(), timeZone: store.property?.timeZone ?? TimeZone.current.identifier) }
+    var approvedQuote: Quote? { current.quotes.first { $0.id == current.approvedQuoteId && $0.supersededAt == nil } }
     var body: some View {
         List {
             Section("Request") {
                 Text(current.description); Text(current.status.capitalized)
-                if current.status == "draft" { Button("Authorize request") { confirmingAuthorization = true } }
-                if current.status == "approved" {
-                    Button("Mark service complete") { Task { await store.send(["type": "completeRequest", "propertyId": current.propertyId, "requestId": current.id]) } }.disabled(store.loading)
+                if store.isOwner && current.status == "draft" { Button("Authorize request") { confirmingAuthorization = true } }
+                if store.isOwner && current.status == "approved" {
+                    Text("First confirm the appointment directly with the provider.").font(.caption)
+                    TextField("Booking reference or confirmation details", text: $bookingReference)
+                    Button("Record confirmed booking") { confirmingBooking = true }
+                        .disabled(bookingReference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                            (approvedQuote?.appointmentOn ?? "") < today || store.loading)
+                }
+                if store.isOwner && current.status == "booked" {
+                    Button("Mark service complete") { confirmingCompletion = true }
+                        .disabled(approvedQuote == nil || (approvedQuote?.appointmentOn ?? "") > today || store.loading)
+                    Text("Use the web app to link an invoice or record an actual cost when completing this visit.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Section("Quotes") {
-                if current.status == "authorized" { NavigationLink("Record quote") { AddQuoteView(request: current) } }
+                if store.canWrite && current.status == "authorized" { NavigationLink("Record quote") { AddQuoteView(request: current) } }
                 if current.quotes.isEmpty { Text("No quotes yet.") }
                 ForEach(current.quotes) { quote in
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(quote.provider).font(.headline); Text(quote.scope); Text(quote.appointmentOn)
+                        Text(quote.provider).font(.headline)
+                        Text(quote.scope)
+                        Text([quote.appointmentOn, quote.time, store.property?.timeZone].compactMap { $0 }.joined(separator: " · "))
                         Text(money(quote.amountMinor, store.property?.currency ?? "SEK"))
-                        if current.status == "authorized" { Button("Approve quote") { quoteToApprove = quote } }
+                        if quote.supersededAt != nil {
+                            Text("Superseded").font(.caption).foregroundStyle(.secondary)
+                        } else if current.approvedQuoteId == quote.id {
+                            Text("Approved terms").font(.caption).bold()
+                        } else if store.isOwner && current.status == "authorized" {
+                            Button("Approve quote") { quoteToApprove = quote }
+                                .disabled(quote.appointmentOn < today || store.loading)
+                        }
                     }
                 }
             }
         }.navigationTitle("Service request")
+        .confirmationDialog("Have you confirmed this appointment with the provider?", isPresented: $confirmingBooking) {
+            Button("Yes, record booking") {
+                if let quoteID = current.approvedQuoteId {
+                    Task { await store.send(["type": "confirmBooking", "propertyId": current.propertyId, "requestId": current.id, "quoteId": quoteID, "confirmed": true, "reference": bookingReference.trimmingCharacters(in: .whitespacesAndNewlines)]) }
+                }
+            }
+        } message: { Text("This saves the confirmation in your household records.") }
+        .confirmationDialog("Complete this service without recording a cost?", isPresented: $confirmingCompletion) {
+            Button("Confirm completion") {
+                Task {
+                    await store.send(["type": "completeRequest", "propertyId": current.propertyId, "requestId": current.id])
+                }
+            }
+        } message: { Text("This closes the visit and any linked task. Use the web app to include an invoice or cost.") }
         .confirmationDialog("Authorize this service request?", isPresented: $confirmingAuthorization) {
             Button("Authorize") { Task { await store.send(["type": "authorizeRequest", "propertyId": current.propertyId, "requestId": current.id, "approved": true]) } }
         } message: { Text("This records your explicit authorization.") }
@@ -127,7 +166,7 @@ struct AddQuoteView: View {
                 let date = dateOnly(appointment, timeZone: store.property?.timeZone ?? TimeZone.current.identifier)
                 Task { await store.send(["type": "addQuote", "propertyId": request.propertyId, "requestId": request.id, "provider": provider, "scope": scope, "amountMinor": minor, "appointmentOn": date]) }
             }.disabled(provider.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || scope.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amountMinor == nil || store.loading)
-        }.navigationTitle("Record quote")
+        }.disabled(!store.canWrite).navigationTitle("Record quote")
     }
 }
 
@@ -165,6 +204,6 @@ struct AddReadingView: View {
                 if !assetID.isEmpty { payload["assetId"] = assetID }
                 Task { await store.send(payload) }
             }.disabled(sensor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || number == nil || store.property == nil || store.loading)
-        }.navigationTitle("Record reading")
+        }.disabled(!store.canWrite).navigationTitle("Record reading")
     }
 }

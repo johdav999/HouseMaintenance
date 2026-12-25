@@ -1,23 +1,44 @@
 # House Maintenance Architecture
 
-The [product concept](compcept.md) describes the homeowner experience. The current implementation is a single-household installation with a Next.js web app, a SwiftUI iPhone client, and a shared workspace API. Its SQL database is SQLite. The table and deployment notes under **Hosted architecture** describe the path to a managed, multi-household service.
+The [product concept](compcept.md) describes the homeowner experience. One local installation serves one household across multiple properties. The responsive web app implements milestones 1–14. The SwiftUI client uses the same server for its supported features. A hosted multi-household deployment is a later release.
 
 ## Current implementation
 
 ```mermaid
 flowchart LR
-    Web["Next.js browser client"] --> API["Workspace API"]
-    Phone["SwiftUI iPhone client"] --> API
-    API --> SQLite[("SQLite database")]
-    API --> OpenAI["Optional evidence extraction"]
-    API --> Weather["On-demand city forecast"]
+    Web["Responsive Next.js app"] --> API["Node.js route handlers"]
+    Phone["SwiftUI iPhone app"] --> API
+    API --> Access["Household access and property scope"]
+    Access --> Commands["Workspace commands and queries"]
+    Commands --> DB[("SQLite or PostgreSQL")]
+    Commands --> PDF["Local PDF worker"]
+    Commands -. explicit request .-> OpenAI["Optional extraction, ranking and answers"]
+    Commands -. city only .-> Weather["Open-Meteo"]
+    Web --> Calendar["Browser reminders and iCalendar file"]
+    Web --> Draft["Mail draft for owner review"]
+    CLI["Backup and restore CLI"] --> DB
 ```
 
-Both clients use the same validated commands and property-scoped records. The Node.js server owns writes in SQLite, where transactions preserve related maintenance, cost, and approval changes. The database holds equipment, service history, expenses, sensor readings, alerts, and archived equipment documents. Browser users can sign in with a configured installation token and a signed HttpOnly session. Native clients use the same token as a Bearer credential. Use a secure HTTPS endpoint for an iPhone or remote preview.
+### Ownership and authorization
 
-The maintenance and troubleshooting rules use the recorded equipment and homeowner observations. Forecasts are calculated from the inventory and expense history. OpenAI extraction is optional and its proposed details are reviewed before saving. Weather is checked on demand using the city the homeowner supplies. Service approvals are recorded locally and the homeowner confirms with the provider. Sensor readings can be entered through a client or the authorized workspace API.
+An unclaimed workspace accepts loopback access or an installation token. Creating the owner closes this setup path. Household accounts have owner, editor or viewer permissions over **all** properties in the installation. Browser sessions expire after eight hours. Native clients can use an individually revocable device token over HTTPS. The server verifies credentials, request origin and role, including inside the transaction that changes records. Account records, session digests and sign-in limits stay out of public snapshots. See [household access](docs/household.md).
 
-See the [workspace API](docs/workspace-api.md) for the current contract and the [implementation plan](milestone.md) for acceptance evidence.
+### SQL persistence
+
+The application chooses one database at startup. SQLite is the default. Set a PostgreSQL connection URL to use a local server. Database schema version 2 preserves the order of legacy records and their attachment bytes. SQL tables hold properties, property-scoped records by collection and ID, private metadata, and attachment files. The domain service loads a consistent snapshot, checks relationships, applies changes and persists only changed or removed records. Forecasts are derived when reading a snapshot.
+
+A service completion can update the booking, complete a task, record work, create the next due date and reconcile an expense in the same transaction. A failure rolls back the whole change. A portable backup can move an installation between engines. Restore verifies file data and requires a fresh destination. Database files and credentials stay outside Git. See [local SQL operations](docs/local-database.md).
+
+### Planning and approval
+
+- **Rooms** group active equipment by floor. Moving an item updates its room and condition independently of its service and replacement assumptions.
+- **Maintenance** uses each property's local date. Assignment, snooze, rescheduling and recurrence are stored with the task. The web client displays due tasks and confirmed appointments. Browser reminders require an open app. An iCalendar download captures one snapshot.
+- **Suggestions** are derived from active equipment, condition, season, history and open work. Approvals and dismissals are checked against the current suggestions on the server. An optional forecast and bounded AI ranking influence review order. Neither can create a task.
+- **Documents** stay in SQL. Local extraction reads UTF-8 text and bounded PDF pages in a worker. Equipment, invoice and task changes require a separate confirmation and retain a source record. Duplicate checks run on the server.
+- **Assistant** answers use scoped records and selected excerpts with source references. Safety routing runs before optional provider calls. Conversation history belongs to the property and is visible to the household.
+- **Service** tracks contacts, draft requests, authorization, offers, quote approval, provider confirmation, changes and completion. Reopening terms invalidates the appointment and requires fresh approval. Sending messages, arranging visits and making payments stay with the homeowner.
+
+See the [workspace API](docs/workspace-api.md) for the current contract and [milestones](milestone.md) for acceptance evidence.
 
 ## Hosted architecture
 

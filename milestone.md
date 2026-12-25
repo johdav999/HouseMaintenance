@@ -5,11 +5,13 @@
 ## Delivery assumptions
 
 - Deliver a working homeowner application through the web and an iPhone client. The Windows host can build and exercise the web and shared API. An iPhone simulator or device build requires macOS and Xcode.
-- Start with a single household installation, configurable access, and persistent local data. Keep API and storage boundaries explicit so a hosted release can add managed identity, multiple households, PostgreSQL, and private object storage.
+- Start with a single household installation, configurable access, and persistent local data. Keep API and storage boundaries explicit so a hosted release can add managed identity, multiple households, and private object storage. Local PostgreSQL support arrived in milestone 8.
 - The app should work without extra hardware or external provider credentials. Use the owner's confirmed data for schedules, costs, and approvals. Live AI, notifications, provider communications, and hardware connections depend on available configuration. Show the user whether an operation was completed, prepared for review, or requires an integration.
 - Use GitHub `main` for shared approved history. Local and cloud edits travel as Git commits, with cloud tasks using separate workspaces.
 
-## Milestones
+## First release · Milestones 1–6
+
+The evidence below describes the first local release. The second release extends its original SQLite, access and service contracts.
 
 | Milestone | Working outcome | Depends on | Owner | Acceptance evidence | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -20,12 +22,42 @@
 | 5. iPhone application | SwiftUI Today, Property, Tasks, and Costs with photo review and a path to diagnosis | Shared API and design | Terra | Source and shared API contract reviewed. Xcode and physical device checks require access to macOS or GitHub macOS runners. | Implemented, native build pending |
 | 6. Release verification | Integrated checks, documentation of provider setup, CI and GitHub verification | Prior milestones | Coordinator | ESLint, TypeScript, the production build, and the HTTP smoke test passed on Windows with Node.js 24 and lockfile-verified dependencies. The smoke test exercises browser origin handling and confirmed SQLite and document persistence after restart. A browser save added sample equipment and displayed it in the inventory. GitHub blocked both runner jobs before startup because the account is locked for billing. | Web verified locally, GitHub CI blocked |
 
-## Integration order
+## First release integration order
 
 The repository, runtime, and API contract are the critical path. Backend persistence and the web and iPhone views can proceed in parallel once the contract is agreed. The coordinator owns integration and CI. Sol owns the web server and anything that writes property data. Terra owns the iPhone client and its API mapping. Coordinate schema or operation changes before changing a dependent client.
 
 Use one server-side workspace service behind `GET /api/workspace` and `POST /api/workspace`. The clients use the same domain records and commands. The server validates writes, computes derived data, and enforces access and approval requirements. See [the workspace API contract](docs/workspace-api.md).
 
+## Local release · Milestones 7–14
+
+The second release runs on a household computer. One installation represents one household and can contain several properties. Each member can see the same properties. Owner, editor and viewer permissions apply throughout the installation. Existing data must survive upgrading. Use SQLite by default and offer PostgreSQL on the local network or in Docker. No hosted deployment, subscription, live contractor contact or production notification service is required. The web app is the delivery surface. Preserve existing client contracts for SwiftUI. Full native parity remains milestone 17.
+
+| Milestone | Working outcome | Dependencies and owner | Observed acceptance evidence | Status |
+| --- | --- | --- | --- | --- |
+| 7. Household access | Claim an existing workspace, sign in, share, change roles and revoke access | SQL metadata contract · coordinator | Tested owner setup, sign-in limits, password reset, two-tab sign-out, permission denials, revoked tokens and automatic unassignment on removal. | Delivered locally |
+| 8. Local SQL | Upgrade existing SQLite data, switch to local PostgreSQL, back up and restore | Local drivers and database · Sol | Upgraded legacy SQLite, restored into PostgreSQL 17 and returned to SQLite. Compared record order and file bytes. Tested rollback, rotation and refusal to overwrite. | Delivered locally |
+| 9. Calendar and reminders | Review due work, assign, reschedule, snooze, receive local notifications and export calendars | Tasks and members · Terra | Exercised assignment, snooze, resumption, recurrence and browser reminder deduplication. Checked iCalendar alarms, UTF-8 folding and local time changes. | Delivered locally |
+| 10. Maintenance planning | Review equipment, season and weather suggestions with evidence and optional AI | Inventory and calendar · Terra | Checked seasonal rules, 90-day exclusions, repeated decisions, conflicting approvals, freeze priorities, invalid provider selections and offline behavior. | Delivered locally |
+| 11. House inventory | Explore rooms by floor and link equipment and condition | Assets and scoped records · Terra | Browser tests created and searched a room and moved equipment. API tests covered duplicates, condition, scope and unchanged service schedules. | Delivered locally |
+| 12. Document intelligence | Find and review archived evidence and apply extracted records deliberately | Async SQL files and equipment · Sol | Exercised text and PDF search, page citations, invoice confirmation and correction, duplicate detection, unreadable files and bounded processing. | Delivered locally |
+| 13. Home assistant | Ask follow-ups with references to records and manuals | Document retrieval and diagnosis · Sol | Verified grounded follow-ups, conversation persistence, property isolation, emergency escalation, document consent and provider fallback. | Delivered locally |
+| 14. Contractor booking | Manage contractors, compare offers, approve and record booking, close work with cost and service history | Access, tasks and quotes · coordinator | Verified authorization, changed terms, confirmation and completion. A linked invoice was counted once. Recurring work produced a history entry and a new deadline. | Delivered locally |
+
+### Critical path and integration
+
+The coordinator integrated the shared workspace, authorized transactions, navigation, household access and service workflows. Sol owned SQL migration and backup, and the document and assistant workstream. Terra owned the maintenance, room and calendar workstream and SwiftUI compatibility. These proceeded in parallel after agreeing on scoped records and commands. The first integration check claimed an existing household, read its SQL records and exercised a role-protected change. The final workflow combined a document expense, task, booking and service history.
+
+### Reproduce the local checks
+
+1. Use the latest Node.js 22 release or Node.js 24 and run `npm ci`.
+2. Run `npm run lint`, `npm test`, `npm run build` and `npm run smoke`. The production smoke test uses synthetic data and restarts the server twice.
+3. For the [PostgreSQL checks](docs/local-database.md#verify-the-database-workflow), use separate empty databases for the migration and HTTP suites.
+4. In a disposable browser workspace, create an owner and viewer. Move equipment, edit a plan, approve a suggestion and import an invoice. Ask a follow-up, book a visit and link that invoice at completion. Verify the viewer cannot make changes.
+
+The release passed lint, unit checks, the production build and the complete HTTP smoke workflow on both SQLite and PostgreSQL 17 with Node.js 24 on Windows. The separate database suite passed all three tests with a disposable PostgreSQL server. Edge exercised desktop and phone layouts at 320, 390, 768, 1280 and 1440 pixels. See the [release screenshots](design.md#local-release-screenshots).
+
+The browser test substituted a notification object. Provider requests used local fixtures. No live messages, bookings or online provider calls were made. The optional backup installer was checked in preview mode only. The PostgreSQL server ran locally without Docker. The Compose recipe and native iPhone build remain unverified on this Windows host.
+
 ## Hosted follow-up
 
-A hosted product release needs identity and household isolation, durable reminders, live contractor coordination, provider credentials and delivery agreements, sensor ingestion integrations, and an iPhone release build. The current service records approvals and provides a homeowner-controlled email draft and completion workflow. The [architecture](architecture.md) describes the managed services needed for deployment.
+A hosted product release needs managed identity and isolation between households, durable reminders, live contractor coordination, provider credentials and delivery agreements, sensor ingestion integrations, and an iPhone release build. The current service records approvals and provides a homeowner-controlled email draft and completion workflow. The [architecture](architecture.md) describes the managed services needed for deployment.

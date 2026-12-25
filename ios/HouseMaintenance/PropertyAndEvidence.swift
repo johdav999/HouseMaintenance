@@ -17,7 +17,7 @@ struct AddPropertyView: View {
             Button("Save property") {
                 Task { await store.send(["type": "addProperty", "name": name, "location": location, "timeZone": timeZone, "currency": currency.uppercased()]) }
             }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || location.isEmpty || timeZone.isEmpty || currency.isEmpty || store.loading)
-        }.navigationTitle("Add property")
+        }.disabled(!store.isOwner).navigationTitle("Add property")
     }
 }
 
@@ -70,7 +70,7 @@ struct EvidenceView: View {
                     }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.loading || store.property?.id != reviewedPropertyID)
                 }
             }
-        }.navigationTitle("Photo evidence")
+        }.disabled(!store.canWrite).navigationTitle("Photo evidence")
         .onChange(of: selection) { item in
             response = nil
             guard let item = item, let propertyID = store.property?.id else { return }

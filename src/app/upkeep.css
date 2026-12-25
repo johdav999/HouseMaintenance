@@ -1,0 +1,59 @@
+.plan-links { gap: 8px 22px; }
+.plan-links a { color: var(--primary); font-weight: 650; text-underline-offset: 4px; padding-block: 5px; }
+.workspace section[id] { scroll-margin-block: 88px; }
+.plan-month { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.month-controls { margin-bottom: 12px; }
+.month-controls .button { min-width: 42px; padding-inline: 8px; }
+.month-controls button[aria-label] { font-size: 1.45rem; line-height: 1; }
+.month-controls .actions { gap: 5px; }
+.upkeep-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.upkeep-weekday { padding-bottom: 4px; font-size: .75rem; color: var(--muted); text-align: center; }
+.upkeep-day {
+  position: relative; min-height: 48px; padding: 5px 0 10px;
+  color: var(--ink); background: white; border: 1px solid var(--border);
+  border-radius: 7px; font-size: .9rem; font-variant-numeric: tabular-nums;
+}
+.upkeep-day:hover, .upkeep-day:has(.day-dot) { background: var(--selected); }
+.upkeep-day[aria-current] { border-color: var(--primary); font-weight: 700; }
+.upkeep-day[aria-pressed=true] { border-color: var(--primary); color: white; background: var(--primary); }
+.day-dot {
+  position: absolute; bottom: 5px; left: calc(50% - 3px);
+  height: 6px; width: 6px; background: currentColor; border-radius: 50%;
+}
+.plan-agenda { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.upkeep-selected { background: var(--selected); border-radius: 8px; padding: 14px; }
+.upkeep-selected p { margin-top: 4px; }
+.month-agenda { max-height: 240px; overflow-y: auto; }
+.month-agenda button {
+  display: flex; width: 100%; gap: 12px; background: none; border: 0; padding: 10px 4px;
+  align-items: center; text-align: left; font-weight: 600; font-size: .92rem;
+}
+.month-agenda button:hover { color: var(--primary); text-decoration: underline; }
+.month-agenda button:focus-visible { outline-offset: -3px; }
+.month-agenda small { display: block; font-weight: 450; color: var(--muted); }
+.agenda-date {
+  flex: 0 0 36px; display: grid; place-items: center;
+  height: 36px; border-radius: 7px; background: var(--canvas); font-size: 1rem;
+}
+.upkeep-task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 18px; }
+.upkeep-task:first-child { padding-top: 4px; }
+.upkeep-task:last-child { padding-bottom: 0; }
+.task-actions { display: flex; gap: 4px 20px; align-items: start; flex-wrap: wrap; }
+.task-actions details[open] { flex-basis: 100%; }
+.task-actions summary, .planning-options summary {
+  color: var(--primary); min-height: 44px; padding: 9px 0; line-height: 1.55;
+}
+.task-actions .form-layout, .planning-options .stack { background: var(--canvas); border-radius: 8px; padding: 14px; }
+@media (max-width: 1020px) {
+  .plan-month { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .month-agenda { max-height: 196px; }
+}
+@media (max-width: 520px) {
+  .upkeep-calendar { gap: 3px; }
+  .upkeep-day { min-height: 44px; }
+  .upkeep-weekday { font-size: .7rem; }
+  .planner-calendar .actions { font-size: .88rem; }
+  .plan-links { font-size: .875rem; gap: 6px 16px; }
+  .month-controls .actions { flex: 1 0 auto; justify-content: flex-end; }
+  .task-actions { gap: 0 16px; }
+}

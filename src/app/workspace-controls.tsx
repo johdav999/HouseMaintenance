@@ -4,10 +4,23 @@ import type { FormEvent, ReactNode } from "react";
 import type { Asset, Property, Workspace, WorkspaceCommand } from "../domain/workspace";
 
 export interface ViewProps {
+  refresh: () => Promise<void>;
+  navigateSource?: (section: "Property" | "Maintenance" | "Costs" | "Service") => void;
   property: Property;
   workspace: Workspace;
   pending: boolean;
   submit: (command: WorkspaceCommand, message: string) => Promise<boolean>;
+}
+
+// A same-origin storage event signals a cookie change to the other tabs.
+// It contains no account details or authentication material.
+export const sessionChangeKey = "housemaintenance:session-change";
+export function notifySessionChange() {
+  try {
+    localStorage.setItem(sessionChangeKey, String(Date.now()));
+  } catch {
+    // When storage is unavailable, tabs still revalidate on visibility changes.
+  }
 }
 
 export class RequestError extends Error {

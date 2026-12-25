@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { equipmentLocation } from "../domain/upkeep";
 import type { Asset, AssetDetails, Property } from "../domain/workspace";
 import type { EvidenceProposal } from "../integrations/evidence";
 import { Documents } from "./documents";
@@ -41,20 +42,27 @@ export function PropertyEditor({
 }
 
 function EquipmentForm({
-  asset, values, property, pending, submit, onSaved,
-}: Pick<ViewProps, "property" | "pending" | "submit"> & {
+  asset, values, property, workspace, pending, submit, onSaved,
+}: Pick<ViewProps, "property" | "workspace" | "pending" | "submit"> & {
   asset?: Asset;
   values?: Partial<AssetDetails>;
   onSaved?: () => void;
 }) {
   const initial = asset ?? values;
+  const rooms = forProperty(workspace.rooms, property.id);
+  const [roomId, setRoomId] = useState(initial?.roomId ?? "");
+  const selectedRoom = rooms.find(room => room.id === roomId);
+  const previousRoom = rooms.find(room => room.id === initial?.roomId);
+  const locationNote = previousRoom && initial?.location === previousRoom.name ? "" : initial?.location;
   const scale = currencyScale(property.currency);
 
   async function save(data: FormData) {
     const details: AssetDetails = {
       name: valueOf(data, "name"),
       category: valueOf(data, "category"),
-      location: valueOf(data, "location"),
+      location: valueOf(data, "location") || selectedRoom?.name || "",
+      roomId: selectedRoom?.id ?? "",
+      condition: valueOf(data, "condition") as AssetDetails["condition"],
       manufacturer: optionalValue(data, "manufacturer"),
       model: optionalValue(data, "model"),
       serialNumber: optionalValue(data, "serialNumber"),
@@ -78,7 +86,24 @@ function EquipmentForm({
       <div className="field-grid">
         <Field label="Equipment name"><input name="name" defaultValue={initial?.name} required maxLength={100} /></Field>
         <Field label="Category"><input name="category" defaultValue={initial?.category} placeholder="Heating, appliance, roof" required maxLength={80} /></Field>
-        <Field label="Location"><input name="location" defaultValue={initial?.location} placeholder="Room or area" required maxLength={120} /></Field>
+        {rooms.length > 0 && <Field label="Room">
+          <select value={selectedRoom?.id ?? ""} onChange={event => setRoomId(event.target.value)}>
+            <option value="">Unassigned</option>
+            {rooms.map(room => <option key={room.id} value={room.id}>{room.floor} · {room.name}</option>)}
+          </select>
+        </Field>}
+        <Field label={selectedRoom ? "Location in room (optional)" : "Location"}>
+          <input name="location" defaultValue={locationNote} placeholder={selectedRoom ? "Cabinet or shelf" : "Room or area"}
+            required={!selectedRoom} maxLength={160} />
+        </Field>
+        <Field label="Condition">
+          <select name="condition" defaultValue={initial?.condition ?? "unknown"}>
+            <option value="unknown">Unknown</option>
+            <option value="good">Good</option>
+            <option value="fair">Fair</option>
+            <option value="poor">Poor</option>
+          </select>
+        </Field>
         <Field label="Manufacturer"><input name="manufacturer" defaultValue={initial?.manufacturer} maxLength={100} /></Field>
         <Field label="Model"><input name="model" defaultValue={initial?.model} maxLength={100} /></Field>
         <Field label="Serial number"><input name="serialNumber" defaultValue={initial?.serialNumber} maxLength={100} /></Field>
@@ -167,6 +192,8 @@ export function EquipmentEditor(props: ViewProps & { onSaved: () => void }) {
 }
 
 export function PropertyView({ workspace, property, pending, submit }: ViewProps) {
+  const canWrite = workspace.access?.role !== "viewer";
+  const isOwner = !workspace.access || workspace.access.role === "owner";
   const assets = forProperty(workspace.assets, property.id);
   const [selectedDocumentAsset, setSelectedDocumentAsset] = useState("");
   const documentAsset = assets.find((asset) => asset.id === selectedDocumentAsset) ?? assets[0];
@@ -180,18 +207,18 @@ export function PropertyView({ workspace, property, pending, submit }: ViewProps
             <li key={asset.id}>
               <details>
                 <summary className="record-row">
-                  <span>{asset.name} <span className="muted small">· {asset.location}</span></span>
+                  <span>{asset.name} <span className="muted small">· {equipmentLocation(asset, workspace.rooms)}</span></span>
                   {asset.retiredOn && <span className="badge">Retired</span>}
                 </summary>
                 <div className="stack">
                   {asset.retiredOn ? <p className="muted">Retired on {displayDate(asset.retiredOn)}. Service records and expenses remain available.</p> : (
                     <>
-                      <EquipmentForm asset={asset} property={property} pending={pending} submit={submit} />
-                      <div><button className="button" disabled={pending} onClick={() => {
+                      {canWrite ? <EquipmentForm key={JSON.stringify(asset)} workspace={workspace} asset={asset} property={property} pending={pending} submit={submit} /> : <p>{asset.category} · {equipmentLocation(asset, workspace.rooms)}{asset.manufacturer ? ` · ${asset.manufacturer}` : ""}{asset.model ? ` · ${asset.model}` : ""}</p>}
+                      {isOwner && <div><button className="button" disabled={pending} onClick={() => {
                         if (window.confirm(`Retire ${asset.name} and close its open maintenance tasks?`)) {
                           void submit({ type: "retireAsset", propertyId: property.id, assetId: asset.id }, "Equipment retired.");
                         }
-                      }}>Retire equipment</button></div>
+                      }}>Retire equipment</button></div>}
                     </>
                   )}
                 </div>
@@ -208,11 +235,11 @@ export function PropertyView({ workspace, property, pending, submit }: ViewProps
               {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
             </select>
           </Field>
-          <Documents key={documentAsset.id} propertyId={property.id} assetId={documentAsset.id} />
+          <Documents key={documentAsset.id} propertyId={property.id} assetId={documentAsset.id} canWrite={canWrite} canDelete={isOwner} />
         </section>
       )}
-      <PropertyEditor key={property.id} property={property} pending={pending}
-        onSave={(details) => submit({ type: "updateProperty", propertyId: property.id, ...details }, "Property updated.")} />
+      {isOwner && <PropertyEditor key={property.id} property={property} pending={pending}
+        onSave={(details) => submit({ type: "updateProperty", propertyId: property.id, ...details }, "Property updated.")} />}
     </div>
   );
 }
