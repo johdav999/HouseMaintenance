@@ -3,6 +3,8 @@ import type { AssetDetails, Property, ReadingMetric, ScopedRecord, Workspace } f
 import { applyUpkeepCommand, upkeepAssetFields } from "./upkeep";
 import { applyIntelligenceCommand } from "./intelligence";
 import { applyServiceCommand } from "./service";
+import { applyFinanceCommand } from "./finance";
+import { applySensorCommand } from "./sensors";
 import { finishTask } from "./workspace-completion";
 import { assessDiagnosis, evaluateReading, planAsset } from "./workspace-planning";
 import { currentDate, dateField, numberField, object, optionalDate, optionalInteger, optionalText, requiredText, timestamp, WorkspaceError } from "./workspace-validation";
@@ -61,7 +63,8 @@ export function applyWorkspaceCommand(workspace: Workspace, data: unknown) {
   const property = workspace.properties.find((item) => item.id === propertyId);
   if (!property) throw new WorkspaceError("Property was not found.", 404);
   if (applyUpkeepCommand(workspace, input, property) || applyIntelligenceCommand(workspace, input, property) ||
-    applyServiceCommand(workspace, input, property)) return;
+    applyServiceCommand(workspace, input, property) || applyFinanceCommand(workspace, input, property) ||
+    applySensorCommand(workspace, input, property)) return;
   const today = currentDate(property.timeZone);
   const assetId = optionalText(input, "assetId");
   const asset = assetId ? scoped(workspace.assets, assetId, propertyId) : undefined;
@@ -73,8 +76,10 @@ export function applyWorkspaceCommand(workspace: Workspace, data: unknown) {
       if (updated.currency !== property.currency && (workspace.expenses.some((item) => item.propertyId === propertyId) ||
         workspace.assets.some((item) => item.propertyId === propertyId &&
           (item.serviceCostMinor !== undefined || item.replacementCostMinor !== undefined)) ||
+        [workspace.financeSettings, workspace.financeBudgets, workspace.financeProjects].some(records =>
+          records.some(record => record.propertyId === propertyId)) ||
         workspace.requests.some((item) => item.propertyId === propertyId && item.quotes.length))) {
-        throw new WorkspaceError("Currency is fixed once costs or quotes are recorded.", 409);
+        throw new WorkspaceError("Currency is fixed once costs, quotes or financial plans are recorded.", 409);
       }
       Object.assign(property, updated);
       return;
@@ -139,6 +144,9 @@ export function applyWorkspaceCommand(workspace: Workspace, data: unknown) {
       const expense = scoped(workspace.expenses, requiredText(input, "expenseId"), propertyId);
       if (expense.serviceRequestId) throw new WorkspaceError("This expense is linked to completed service.", 409);
       workspace.expenses = workspace.expenses.filter((item) => item.id !== expense.id);
+      for (const project of workspace.financeProjects) {
+        if (project.propertyId === propertyId) project.expenseIds = project.expenseIds.filter(id => id !== expense.id);
+      }
       // Once the owner removes a mistaken invoice expense, the original document
       // should be reviewable again. Keep the other reviews for that file.
       workspace.documentApplications = workspace.documentApplications.filter(item =>
@@ -156,7 +164,7 @@ export function applyWorkspaceCommand(workspace: Workspace, data: unknown) {
       if (Date.parse(recordedAt) > Date.now() + 10 * 60_000) throw new WorkspaceError("Sensor timestamp is in the future.");
       const [min, max] = readingRanges[metric];
       const value = numberField(input, "value", min, max, false);
-      const existing = workspace.readings.find((item) => item.propertyId === propertyId && item.assetId === assetId &&
+      const existing = workspace.readings.find((item) => !item.sensorId && item.propertyId === propertyId && item.assetId === assetId &&
         item.sensor === sensor && item.metric === metric && item.recordedAt === recordedAt);
       if (existing) {
         if (existing.value !== value) throw new WorkspaceError("A different reading already exists for this timestamp.", 409);
@@ -166,6 +174,18 @@ export function applyWorkspaceCommand(workspace: Workspace, data: unknown) {
       workspace.readings.push(reading);
       const alert = evaluateReading(workspace, reading);
       if (alert) workspace.alerts.push(alert);
+      return;
+    }
+    case "planAlert": {
+      const alert = scoped(workspace.alerts, requiredText(input, "alertId"), propertyId);
+      if (workspace.tasks.some(task => task.propertyId === propertyId && task.alertId === alert.id)) return;
+      if (alert.status !== "open") throw new WorkspaceError("This alert has already been dismissed.", 409);
+      const equipment = workspace.assets.find(item => item.id === alert.assetId && item.propertyId === propertyId);
+      workspace.tasks.push({
+        ...base, alertId: alert.id, assetId: equipment?.retiredOn ? undefined : equipment?.id,
+        title: "Review " + alert.sensor, reason: [alert.title, alert.explanation, alert.recommendation].join(" · "),
+        status: "open", dueOn: today, source: "manual",
+      });
       return;
     }
     case "dismissAlert": {

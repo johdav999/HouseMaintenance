@@ -1,3 +1,5 @@
+import type { FinanceBudget, FinanceCommand, FinanceProject, FinanceSettings } from "./finance";
+import type { SensorCommand, SensorConnection, SensorSettings } from "./sensors";
 import type { HouseholdAccess } from "./household";
 import type { Conversation, DocumentApplication, IntelligenceCommand } from "./intelligence";
 import type { Contractor, QuoteDetails, ServiceCommand, ServiceDetails } from "./service";
@@ -36,6 +38,7 @@ export interface Asset extends ScopedRecord, AssetDetails {
 }
 
 export interface Task extends ScopedRecord, UpkeepTaskFields {
+  alertId?: string;
   assetId?: string;
   title: string;
   reason: string;
@@ -101,6 +104,7 @@ export type ReadingMetric = "humidity" | "temperature" | "waterFlow" | "energy";
 
 export interface Reading extends ScopedRecord {
   assetId?: string;
+  sensorId?: string;
   sensor: string;
   metric: ReadingMetric;
   value: number;
@@ -109,6 +113,7 @@ export interface Reading extends ScopedRecord {
 
 export interface Alert extends ScopedRecord {
   assetId?: string;
+  sensorId?: string;
   sensor: string;
   metric: ReadingMetric;
   title: string;
@@ -132,6 +137,11 @@ export interface ForecastYear {
 
 export interface Workspace {
   access?: HouseholdAccess;
+  financeSettings: FinanceSettings[];
+  financeBudgets: FinanceBudget[];
+  financeProjects: FinanceProject[];
+  sensorSettings: SensorSettings[];
+  sensorConnections: SensorConnection[];
   rooms: Room[];
   dismissedSuggestions: DismissedSuggestion[];
   contractors: Contractor[];
@@ -152,6 +162,8 @@ export interface Workspace {
 type PropertyCommand = { propertyId: string };
 
 export type WorkspaceCommand =
+  | FinanceCommand
+  | SensorCommand
   | UpkeepCommand
   | ServiceCommand
   | IntelligenceCommand
@@ -165,5 +177,6 @@ export type WorkspaceCommand =
   | ({ type: "addExpense" } & Omit<Expense, "id" | "currency" | "sourceAttachmentId" | "serviceRequestId">)
   | ({ type: "removeExpense"; expenseId: string } & PropertyCommand)
   | ({ type: "addDiagnosis"; assetId?: string; symptoms: string } & PropertyCommand)
-  | ({ type: "addReading" } & Omit<Reading, "id">)
+  | ({ type: "addReading" } & Omit<Reading, "id" | "sensorId">)
+  | ({ type: "planAlert"; alertId: string } & PropertyCommand)
   | ({ type: "dismissAlert"; alertId: string } & PropertyCommand);

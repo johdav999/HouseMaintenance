@@ -1,5 +1,6 @@
 "use client";
 
+import { AdministrationView } from "./administration";
 import { useState } from "react";
 import type { HouseholdAccess } from "../domain/household";
 import { Editor, Field, messageOf, notifySessionChange, readResult, valueOf } from "./workspace-controls";
@@ -27,6 +28,7 @@ function AccountFields() {
 type AccessProps = { access: HouseholdAccess; refresh: () => Promise<void> };
 
 export function HouseholdView({ access, refresh }: AccessProps) {
+  const [managePlan, setManagePlan] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -63,7 +65,15 @@ export function HouseholdView({ access, refresh }: AccessProps) {
     <div className="stack">
       {error && <p className="notice error" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
-      {!claimed ? (
+      {owner && claimed && <div className="actions" role="group" aria-label="Household settings">
+        <button type="button" className={managePlan ? "button" : "button primary"} aria-pressed={!managePlan}
+          disabled={pending} onClick={() => setManagePlan(false)}>Members and devices</button>
+        <button type="button" className={managePlan ? "button primary" : "button"} aria-pressed={managePlan}
+          disabled={pending} onClick={() => { setToken(""); setNotice(""); setError(""); setManagePlan(true); }}>
+          Plans and usage
+        </button>
+      </div>}
+      {claimed && owner && managePlan ? <AdministrationView refresh={refresh} /> : !claimed ? (
         <div className="split-grid">
           <section className="panel">
             <h2>Create your owner account</h2>

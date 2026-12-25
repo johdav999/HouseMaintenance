@@ -1,0 +1,20 @@
+.property-review .section-heading, .property-review .review-heading {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.property-review select { max-width: 100%; width: auto; }
+.property-review .review-item { padding: 14px 0; min-width: 0; }
+.property-review .review-heading .text-button { min-width: 0; overflow-wrap: anywhere; text-align: left; min-height: 36px; }
+.property-review .review-item p { margin: 3px 0; line-height: 1.5; }
+.property-review .review-attention { background: var(--attention-surface); color: var(--attention); }
+.property-review .review-unknown { background: var(--canvas); color: var(--muted); border: 1px solid var(--border); }
+.property-review .review-upcoming { background: #e9eff4; color: #324e63; }
+.property-review details { padding-top: 12px; border-top: 1px solid var(--border); }
+.property-review summary { font-size: .9rem; color: var(--primary); }
+@media (max-width: 520px) {
+  .property-review select { width: 100%; }
+  .property-review .review-heading .text-button { min-height: 44px; }
+}

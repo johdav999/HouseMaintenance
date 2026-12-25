@@ -1,36 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { hooks } from "./register-typescript.mjs";
 import { mkdtemp, readdir, rmdir, unlink } from "node:fs/promises";
-import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { join } from "node:path";
 import { pdfFixture, pdfTextPage } from "./test-pdf-workflow.mjs";
-
-const sourceRoot = new URL("../src/", import.meta.url).href;
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    if (context.parentURL?.startsWith(sourceRoot) && specifier.startsWith(".") && !extname(specifier)) {
-      const file = new URL(specifier + ".ts", context.parentURL);
-      if (existsSync(file)) return next(file.href, context);
-    }
-    return next(specifier, context);
-  },
-  load(url, context, next) {
-    if (url.startsWith(sourceRoot) && url.endsWith(".ts")) {
-      return {
-        shortCircuit: true,
-        format: "module",
-        source: ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
-          compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, verbatimModuleSyntax: true },
-        }).outputText,
-      };
-    }
-    return next(url, context);
-  },
-});
 
 const storage = await mkdtemp(join(tmpdir(), "house-maintenance-intelligence-"));
 process.env.HOUSEMAINTENANCE_DB_PATH = join(storage, "workspace.sqlite");
@@ -174,6 +148,16 @@ try {
     .conversation.turns[0].answer.urgency, "emergency");
   assert.equal(providerCalls.length, 0);
   const manualWorkspace = await readWorkspace();
+  const equipmentReview = await answerConversation(manualWorkspace, property,
+    "What needs attention around the house?", undefined, { online: true, shareExcerpts: true });
+  assert.equal(equipmentReview.method, "local");
+  assert.match(equipmentReview.text, /Equipment review for/);
+  assert.match(equipmentReview.text, /Utility pump/);
+  assert.doesNotMatch(equipmentReview.text, /Other ref/);
+  assert.ok(equipmentReview.sources.some(source => source.id === "review:" + asset.id && source.section === "Rooms"));
+  assert.equal((await answerConversation(manualWorkspace, property,
+    "I smell gas now. What needs attention?", undefined, { online: true, shareExcerpts: true })).urgency, "emergency");
+  assert.equal(providerCalls.length, 0);
   const manualAnswer = await answerConversation(manualWorkspace, property,
     "Find the Utility pump manual for the lint shield", undefined, { online: true, shareExcerpts: false });
   assert.equal(manualAnswer.method, "local");
@@ -192,6 +176,91 @@ try {
   providerExample = { answer: "The inlet inspection is due on 2027-03-19.", sourceIds: [firstTurn.turns[0].answer.sources[0].id] };
   assert.equal((await answerConversation(manualWorkspace, property, question, undefined,
     { online: true, shareExcerpts: false })).method, "local");
+
+  const sensorNow = Date.now();
+  const observed = (minutes, value) => ({ recordedAt: new Date(sensorNow + minutes * 60_000).toISOString(), value });
+  const createSensor = async (target, name, metric, expectedIntervalMinutes, assetId) => {
+    const updated = await writeWorkspace({ type: "createSensor", propertyId: target, name, metric, expectedIntervalMinutes, assetId });
+    return updated.sensorConnections.at(-1);
+  };
+  const attic = await createSensor(propertyId, "North attic humidity gauge", "humidity", 60);
+  const otherAttic = await createSensor(otherProperty.id, "North attic humidity gauge", "humidity", 60);
+  const basement = await createSensor(propertyId, "Basement temperature probe", "temperature", 15, asset.id);
+  await createSensor(propertyId, "Garage water meter", "waterFlow", 15);
+  const history = [5, 4, 3].flatMap(days => [0, 15, 30].map(minutes => observed(-days * 1440 - minutes, 52)));
+  const importReadings = (sensor, readings) => writeWorkspace({ type: "importSensorReadings", propertyId: sensor.propertyId, sensorId: sensor.id, readings });
+  await importReadings(attic, [...history, observed(-120, 71), observed(-60, 74), observed(0, 72)]);
+  await importReadings(otherAttic, [observed(0, 97.987)]);
+  await importReadings(basement, [observed(-1440, 17.5)]);
+  await writeWorkspace({ type: "updateSensor", propertyId, sensorId: basement.id, name: basement.name, state: "paused",
+    expectedIntervalMinutes: basement.expectedIntervalMinutes, assetId: asset.id });
+  await writeWorkspace({ type: "addReading", propertyId, sensor: "Cellar handheld thermometer", metric: "temperature", ...observed(-20, 15.5) });
+
+  const providerCallsBeforeSensors = providerCalls.length;
+  const sensorQuestion = "Show the North attic humidity gauge trend and alerts over the past 24 hours.";
+  const sensorConversation = (await send({ question: sensorQuestion, online: true, shareExcerpts: true })).conversation;
+  const sensorAnswer = sensorConversation.turns[0].answer;
+  assert.equal(sensorAnswer.method, "local");
+  assert.match(sensorAnswer.text, /52 % from 9 earlier readings across 3 days/);
+  assert.match(sensorAnswer.text, /past 24 hours, 3 readings ranged from 71 % to 74 %/);
+  assert.match(sensorAnswer.text, /1 open alert/);
+  assert.match(sensorAnswer.text, /Automated ingestion is off/);
+  assert(!JSON.stringify(sensorAnswer).includes("97.987"));
+  assert(!JSON.stringify(sensorAnswer).includes(otherAttic.id));
+  assert(sensorAnswer.sources.some(source => source.id === `sensor:${attic.id}`));
+  assert.equal(sensorAnswer.sources.filter(source => source.id.startsWith("sensor-reading:")).length, 3);
+  assert(sensorAnswer.sources.some(source => source.id.startsWith("sensor-alert:") && /consecutive readings/.test(source.detail)));
+  assert(sensorAnswer.sources.some(source => source.id.startsWith("sensor-reading:") && /GMT\+/.test(source.detail)));
+
+  const sensorFollowUp = (await send({ conversationId: sensorConversation.id, question: "And what about the past 2 hours?", online: true })).conversation;
+  assert.match(sensorFollowUp.turns.at(-1).answer.text, /North attic humidity gauge/);
+  assert.match(sensorFollowUp.turns.at(-1).answer.text, /past 2 hours/);
+  assert.equal(sensorFollowUp.turns.at(-1).answer.method, "local");
+  const sensorThirdTurn = (await send({ conversationId: sensorConversation.id, question: "And what alerts are open for it?", online: true })).conversation;
+  assert.match(sensorThirdTurn.turns.at(-1).answer.text, /North attic humidity gauge/);
+  assert(!sensorThirdTurn.turns.at(-1).answer.text.includes("Basement temperature probe"));
+  const switchSensor = (await send({ conversationId: sensorConversation.id, question: "What about the Utility pump readings?" })).conversation;
+  assert.match(switchSensor.turns.at(-1).answer.text, /Basement temperature probe/);
+  assert(!switchSensor.turns.at(-1).answer.text.includes("North attic humidity gauge"));
+  const paused = (await send({ question: "What is the latest reading from the Basement temperature probe?" })).conversation.turns[0].answer;
+  assert.match(paused.text, /17\.5 °C/);
+  assert.match(paused.text, /source is paused/i);
+  assert.match(paused.text, /reading is overdue/i);
+  const empty = (await send({ question: "Has the Garage water meter sent readings?" })).conversation.turns[0].answer;
+  assert.match(empty.text, /no readings on file/i);
+  const manualReading = (await send({ question: "What was the Cellar handheld thermometer reading?" })).conversation.turns[0].answer;
+  assert.match(manualReading.text, /15\.5 °C/);
+  assert.match(manualReading.text, /Manually recorded/);
+  const sensorHazard = (await send({ question: "I smell gas now. What do the sensors say?", online: true })).conversation.turns[0].answer;
+  assert.equal(sensorHazard.urgency, "emergency");
+  const detectedGas = (await send({ question: "My sensor indicates a gas leak now.", online: true })).conversation.turns[0].answer;
+  assert.equal(detectedGas.urgency, "emergency");
+  const electricityUse = (await send({ question: "What is the recorded electricity use now?" })).conversation.turns[0].answer;
+  assert.match(electricityUse.text, /no matching sensor readings or connections/i);
+  assert.equal(electricityUse.urgency, undefined);
+  assert.equal(providerCalls.length, providerCallsBeforeSensors);
+
+  providerExample = { answer: "The manual mentions a clear inspection window.", sourceIds: [`document:${manual.id}`] };
+  const afterSensors = await answerConversation(await readWorkspace(), property,
+    "Find the Utility pump manual for the lint shield", sensorFollowUp, { online: true, shareExcerpts: true });
+  assert.equal(afterSensors.method, "openai");
+  const afterSensorsInput = JSON.parse(providerCalls.at(-1).input[0].content[0].text);
+  assert.deepEqual(afterSensorsInput.recentQuestions, []);
+  assert(!JSON.stringify(afterSensorsInput).includes(attic.name));
+  assert(!JSON.stringify(afterSensorsInput).includes(attic.id));
+
+  const providerCallsBeforeForecast = providerCalls.length;
+  const forecastConversation = (await send({ question: "Show the ten-year maintenance cost forecast", online: true })).conversation;
+  assert.equal(forecastConversation.turns[0].answer.method, "local");
+  assert(forecastConversation.turns[0].answer.sources.some(source => source.id.startsWith("finance-forecast:")));
+  const forecastFollowUp = (await send({ conversationId: forecastConversation.id, question: "What about the high scenario?", online: true })).conversation;
+  assert.equal(forecastFollowUp.turns.at(-1).answer.method, "local");
+  assert(forecastFollowUp.turns.at(-1).answer.sources.some(source => source.id.startsWith("finance-forecast:")));
+  const forecastThirdTurn = (await send({ conversationId: forecastConversation.id, question: "And what about low inflation?", online: true })).conversation;
+  assert.match(forecastThirdTurn.turns.at(-1).answer.text, /10-year/);
+  assert.match(forecastThirdTurn.turns.at(-1).answer.text, /low inflation/);
+  assert.equal(providerCalls.length, providerCallsBeforeForecast);
+
   const count = providerCalls.length;
   await body(await documents.POST(request("/api/intelligence/documents", { ...action, action: "extract", allowOnline: false })));
   assert.equal(providerCalls.length, count);

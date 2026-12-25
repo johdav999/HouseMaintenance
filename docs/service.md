@@ -14,6 +14,12 @@ Open **Service** for the selected property. The directory, quote history and boo
 
 Completion, the history entry, any new cost, and the next occurrence of a linked recurring task are saved together. A completed request cannot be closed again. Linked expenses stay with their service records. The request activity lists the household member and date for each step.
 
+## Service records and receipts
+
+After the owner records a booking, **Download service record** saves a local text copy with the agreed scope, provider, visit, price and booking reference. After completion the record includes the work notes, recorded cost and difference from the approved price. Review it before sharing because it contains property details.
+
+An expense made from a reviewed document links to **Download invoice** in Costs and in the completed service record. Removing the original document makes the download unavailable. The confirmed cost and its service history stay on file. Link the same expense to a renovation in [Costs](finance.md) to reduce the remaining estimate without counting the invoice again.
+
 ## Local delivery boundary
 
 The app prepares messages for the mail application. It has no mailbox access, cannot observe whether the message was sent, and does not reserve appointments with a provider. The recorded confirmation is the homeowner’s report. The directory contains the contacts you enter. Ratings are personal notes and do not establish licensing or qualifications.

@@ -1,7 +1,7 @@
 import { answerConversation, conversationInput, saveConversationTurn } from "../../../../server/intelligence";
 import { intelligenceFailure, intelligenceInput, intelligenceResponse } from "../../../../server/intelligence-http";
 import { onlineAvailable } from "../../../../server/intelligence-provider";
-import { authorizeWorkspace, verifyWorkspaceWrite } from "../../../../server/workspace-auth";
+import { authorizeWorkspace, verifyWorkspaceWrite, workspaceAccess } from "../../../../server/workspace-auth";
 import { readWorkspace, writeWorkspaceChange } from "../../../../server/workspace-store";
 import { requiredText, WorkspaceError } from "../../../../server/workspace-validation";
 
@@ -9,9 +9,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const denial = await authorizeWorkspace(request, "read");
-  if (denial) return denial;
-  return intelligenceResponse({ onlineAvailable: onlineAvailable("assistant") });
+  try {
+    const access = await workspaceAccess(request);
+    return intelligenceResponse({ onlineAvailable: access.plan !== "free" && onlineAvailable("assistant") });
+  } catch (error) {
+    return intelligenceFailure(error);
+  }
 }
 
 export async function POST(request: Request) {
@@ -33,9 +36,11 @@ export async function POST(request: Request) {
       }
       return intelligenceResponse({ conversation: existing });
     }
+    // A changed test plan must never suppress a local safety response or send data online.
+    const online = input.online === true && workspace.access?.plan !== "free";
     const answer = await answerConversation(workspace, property, turn.question, turn.existing, {
-      online: input.online === true,
-      shareExcerpts: input.shareExcerpts === true,
+      online,
+      shareExcerpts: online && input.shareExcerpts === true,
     });
     const updated = await writeWorkspaceChange((current) => {
       saveConversationTurn(current, propertyId, turn, answer);

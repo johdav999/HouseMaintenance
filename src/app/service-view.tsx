@@ -1,5 +1,7 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
+import { ServiceRecordDownload } from "./service-record";
 import { useState } from "react";
 import type { Contractor, ContractorDetails } from "../domain/service";
 import type { Quote, ServiceRequest } from "../domain/workspace";
@@ -342,6 +344,7 @@ function ServiceRecord(props: RequestProps) {
         {request.completion.notes && <p>{request.completion.notes}</p>}
         {request.completion.amountMinor !== undefined && <p>Actual cost · {money(request.completion.amountMinor, property.currency)}</p>}
       </section>}
+      <ServiceRecordDownload {...props} />
       {["approved", "booked"].includes(request.status) && owner && (
         <details>
           <summary>Change approved terms</summary>
@@ -396,7 +399,7 @@ export function ServiceView(props: ViewProps) {
             </select>
           </div>
           {!requests.length && <p className="muted">{filter === "all" ?
-            "Create a request to compare offers, book a visit and record the result." : "No matching requests."}</p>}
+            "No service requests for this property yet." : "No matching requests."}</p>}
           <ul className="record-list">
             {requests.map(request => <li key={request.id}>
               <details>
@@ -417,7 +420,8 @@ export function ServiceView(props: ViewProps) {
         </section>
         {workspace.access?.role !== "viewer" && <section className="panel">
           <h2>Prepare a request</h2>
-          <RequestForm {...props} />
+          {planIncludes(workspace.access?.plan, "pro") ? <RequestForm {...props} />
+            : <p className="muted">New requests require Pro. You can continue working with existing requests.</p>}
         </section>}
       </div>}
     </div>

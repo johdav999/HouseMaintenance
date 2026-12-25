@@ -20,7 +20,7 @@ export async function GET(request: Request, context: RouteContext) {
   if (denial) return denial;
   try {
     const { id, scope } = await target(request, context);
-    const attachment = await readAttachment(scope, id);
+    const attachment = await readAttachment(scope, id, metadata => { resolveAccess(request, metadata); });
     const encoded = encodeURIComponent(attachment.name).replace(/['()*]/g, (character) =>
       "%" + character.charCodeAt(0).toString(16).toUpperCase());
     return new Response(new Uint8Array(attachment.file), {

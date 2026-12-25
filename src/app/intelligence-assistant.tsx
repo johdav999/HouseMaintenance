@@ -1,10 +1,12 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { attachmentLink, type AssistantSource, type Conversation } from "../domain/intelligence";
 import { displayDate, Field, messageOf, readResult, RequestError, type ViewProps } from "./workspace-controls";
 
 const starterQuestions = [
+  "What needs attention around the house?",
   "What maintenance is due next?",
   "How much have I spent this year?",
   "Which warranties are recorded?",
@@ -21,7 +23,7 @@ function Sources({ items, navigateSource }: { items: AssistantSource[]; navigate
           <li key={source.id}>
             {source.document ? <a className="text-button" href={attachmentLink(source.document)}>{source.label}</a>
               : source.section && navigateSource ? <button className="text-button" type="button"
-                onClick={() => navigateSource(source.section!)}>{source.label}</button>
+                onClick={() => navigateSource(source.section!, source.id.startsWith("review:") ? source.id.slice(7) : undefined)}>{source.label}</button>
                 : <strong>{source.label}</strong>}
             {source.detail && <p className="muted small">{source.detail}</p>}
           </li>
@@ -44,6 +46,7 @@ export function AssistantView({ property, workspace, pending, submit, refresh, n
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const streamEnd = useRef<HTMLDivElement>(null);
   const viewer = workspace.access?.role === "viewer";
+  const canUseProvider = provider && planIncludes(workspace.access?.plan, "plus");
   const owner = !workspace.access || workspace.access.role === "owner";
   const propertyHistory = workspace.conversations.filter((item) => item.propertyId === property.id);
   const history = (recent && !propertyHistory.some((item) => item.id === recent.id) ? [...propertyHistory, recent] : propertyHistory)
@@ -77,7 +80,7 @@ export function AssistantView({ property, workspace, pending, submit, refresh, n
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ propertyId: property.id, conversationId: selectedId || undefined,
-          question: current, turnId, online, shareExcerpts: online && shareExcerpts }),
+          question: current, turnId, online: canUseProvider && online, shareExcerpts: canUseProvider && online && shareExcerpts }),
       }));
       setRecent(updated);
       setSelectedId(updated.id);
@@ -166,7 +169,7 @@ export function AssistantView({ property, workspace, pending, submit, refresh, n
             <textarea name="question" ref={inputRef} rows={3} maxLength={2000} required disabled={waiting || pending}
               value={question} onChange={(event) => setQuestion(event.target.value)} />
           </Field>
-          {provider && <div className="stack intelligence-consent">
+          {canUseProvider && <div className="stack intelligence-consent">
             <label>
               <input type="checkbox" checked={online} disabled={waiting || pending} onChange={(event) => {
                 setOnline(event.target.checked);

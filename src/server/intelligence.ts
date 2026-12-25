@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { AssistantAnswer, AssistantSource, Conversation } from "../domain/intelligence";
+import { reviewEquipment, reviewLabels } from "../domain/property-review";
 import { equipmentLocation } from "../domain/upkeep";
 import type { Asset, Property, Workspace } from "../domain/workspace";
 import { displayDocument, documentSearchText, documentText, excerptFromParts, hasSearchableText } from "./intelligence-documents";
+import { buildFinanceAnswer, financeForecastContext, isFinanceForecastQuestion } from "./intelligence-finance";
 import { pdfSearchBudget } from "./intelligence-pdf";
 import { onlineAvailable, onlineResult } from "./intelligence-provider";
+import { buildSensorAnswer, isSensorQuestion, isSensorSource } from "./intelligence-sensors";
 import { listPropertyAttachments } from "./workspace-attachments";
 import { assessDiagnosis } from "./workspace-planning";
 import { currentDate, optionalText, requiredText, WorkspaceError } from "./workspace-validation";
 
-type Topic = "property" | "equipment" | "warranty" | "tasks" | "expenses" | "history" | "manuals" | "service" | "troubleshooting" | "general";
+type Topic = "review" | "property" | "equipment" | "warranty" | "tasks" | "expenses" | "forecast" | "sensors" | "history" | "manuals" | "service" | "troubleshooting" | "general";
 type RecordSource = AssistantSource & { detail: string };
 const maxTurns = 60;
 const maxConversations = 40;
@@ -42,6 +45,9 @@ function lookupAsset(question: string, assets: Asset[]) {
 
 function detectTopic(question: string): Topic {
   if (/\b(warranty|warranties|covered|coverage|garanti)\b/i.test(question)) return "warranty";
+  if (isFinanceForecastQuestion(question)) return "forecast";
+  if (isSensorQuestion(question)) return "sensors";
+  if (/\b(?:property health|house health|home health|needs? attention|condition (?:of|review)|equipment condition|not assessed|missing assessments?)\b/i.test(question)) return "review";
   if (/\b(costs?|spen[dt]|spending|paid|payments?|expenses?|budget|invoice total|how much|kostnad|utgifter)\b/i.test(question)) return "expenses";
   if (/\b(not working|not heating|not cooling|broken|fault|error code|issue|symptoms?|repair|fix|leaking|stopped|won't start|malfunction|why is)\b/i.test(question)) return "troubleshooting";
   if (/\b(last|previous|completed|prior|past)\b.{0,30}\b(service|maintenance|tasks?|repair|visit)\b|\b(history|serviced|completed|underwent)\b/i.test(question)) return "history";
@@ -52,6 +58,13 @@ function detectTopic(question: string): Topic {
       /\b(where|currency|time zone|address|location|city|property details)\b/i.test(question)) return "property";
   if (/\b(inventory|manufacturer|model|brand|equipment|installed|serial|asset|where|identify|tell me about)\b/i.test(question)) return "equipment";
   return "general";
+}
+
+function localRecordTopic(answer: AssistantAnswer): "sensors" | "forecast" | "review" | undefined {
+  if (answer.sources.some(source => source.id.startsWith("review:"))) return "review";
+  if (answer.sources.some(isSensorSource)) return "sensors";
+  if (answer.sources.some(source => source.id.startsWith("finance-forecast:"))) return "forecast";
+  return undefined;
 }
 
 function mayBeFollowUp(question: string) {
@@ -154,13 +167,14 @@ export async function buildLocalAnswer(
   const assets = scoped(workspace.assets).map(asset => ({
     ...asset, location: equipmentLocation(asset, workspace.rooms),
   }));
-  const previous = conversation?.turns.at(-1);
-  const priorAsset = conversation?.turns.slice(-4).reverse().map((turn) => lookupAsset(turn.question, assets)).find(Boolean);
+  const turns = conversation?.propertyId === property.id ? conversation.turns : [];
+  const previous = turns.at(-1);
+  const priorAsset = turns.slice(-4).reverse().map((turn) => lookupAsset(turn.question, assets)).find(Boolean);
   const explicitAsset = lookupAsset(question, assets);
   const followUp = mayBeFollowUp(question);
   const focus = explicitAsset ?? (followUp ? priorAsset : undefined);
   const topic = detectTopic(question);
-  const priorTopic = previous ? detectTopic(previous.question) : "general";
+  const priorTopic = previous ? localRecordTopic(previous.answer) ?? detectTopic(previous.question) : "general";
   const resolvedTopic = topic === "general" && followUp ? priorTopic : topic;
   const scopeName = focus?.name ?? property.name;
   const equipment = focus ? [assetSource(focus)] : [];
@@ -168,23 +182,50 @@ export async function buildLocalAnswer(
   const bounds = dateBounds(question, today) ?? (followUp && previous ? dateBounds(previous.question, today) : undefined);
   const dated = (date: string) => !bounds || (date >= bounds.from && date < bounds.until);
   const period = bounds ? ` ${bounds.label}` : "";
-  const diagnosis = assessDiagnosis(property.id, focus, question);
+  const symptomText = resolvedTopic === "sensors" ? question.replace(/\belectricity (?:use|usage)\b/gi, "energy consumption") : question;
+  const diagnosis = assessDiagnosis(property.id, focus, symptomText);
   const activeCarbonAlarm = /\b(?:carbon monoxide|co)\b.{0,25}\b(?:alarm|detector)\b.{0,30}\b(?:went off|going off|triggered|beeping|activated)\b/i.test(question);
   const activeGasSmell = /\b(?:smell(?:ing)?|odou?r)\b.{0,30}\bgas\b/i.test(question);
-  const passiveRecord = ["equipment", "warranty", "tasks", "manuals", "history", "expenses", "service"].includes(resolvedTopic);
-  if ((diagnosis.urgency === "emergency" && (!passiveRecord || appearsActive(question))) || activeCarbonAlarm || activeGasSmell) {
+  const passiveRecord = ["equipment", "warranty", "tasks", "manuals", "history", "expenses", "forecast", "sensors", "service"].includes(resolvedTopic);
+  const activeSymptoms = appearsActive(question);
+  if ((diagnosis.urgency === "emergency" && (!passiveRecord || activeSymptoms)) || activeCarbonAlarm || activeGasSmell) {
     return localAnswer("Move to a safe place and contact the appropriate local emergency service. Your description may indicate an immediate hazard.", equipment, "emergency");
   }
   if (followUp && !explicitAsset && previous?.answer.urgency === "emergency") {
     return localAnswer("If the hazard is still present or has not been assessed, stay in a safe place and contact the appropriate local emergency service.", equipment, "emergency");
   }
-  if (diagnosis.urgency === "professional" && (!passiveRecord || appearsActive(question))) {
+  if (diagnosis.urgency === "professional" && (!passiveRecord || activeSymptoms)) {
     return localAnswer(diagnosis.summary + " " + diagnosis.questions.join(" "), equipment, "professional");
   }
   if (followUp && !explicitAsset && previous?.answer.urgency === "professional" &&
       (resolvedTopic === "troubleshooting" || resolvedTopic === "general")) {
     return localAnswer("Arrange an assessment by a qualified professional for the affected system. You can share visible symptoms and any displayed error code with them.", equipment, "professional");
   }
+
+  if (resolvedTopic === "review") {
+    const rows = reviewEquipment(workspace, property.id, today).filter(row => !focus || row.asset.id === focus.id);
+    if (!rows.length) return localAnswer("There is no matching active equipment to review for " + scopeName + ".");
+    const missing = rows.filter(row => !row.asset.condition || row.asset.condition === "unknown");
+    const selected = /\b(not assessed|missing assessments?)\b/i.test(question) ? missing : rows;
+    const sources: RecordSource[] = selected.slice(0, 8).map(row => ({
+      id: "review:" + row.asset.id, label: row.asset.name, section: "Rooms",
+      detail: [row.location, reviewLabels[row.state], ...row.reasons].join(" · "),
+    }));
+    const urgent = rows.filter(row => row.state === "attention").length;
+    const watch = rows.filter(row => row.state === "upcoming").length;
+    const counts = "Equipment review for " + scopeName + " as of " + today + ". " + urgent + " for review now, " +
+      watch + " to monitor. Condition recorded for " + (rows.length - missing.length) + " of " + rows.length + " active " + (rows.length === 1 ? "item." : "items.");
+    const note = "This covers recorded condition, linked alerts and work overdue or due within 30 days. It cannot confirm safe operation.";
+    const limit = selected.length > sources.length ? " Showing the first eight matches. See Property health in Overview for the full list." : "";
+    return localAnswer([counts, note + limit, describe(sources)].filter(Boolean).join("\n\n"), sources);
+  }
+  if (resolvedTopic === "sensors") return buildSensorAnswer(workspace, property, question, {
+    assetId: explicitAsset?.id,
+    previousQuestion: followUp && priorTopic === "sensors" ? previous?.question : undefined,
+    previousSources: followUp && priorTopic === "sensors" ? previous?.answer.sources : undefined,
+  });
+  if (resolvedTopic === "forecast") return buildFinanceAnswer(workspace, property, question,
+    followUp && priorTopic === "forecast" && previous ? financeForecastContext(previous.answer) ?? previous.question : undefined);
 
   if (resolvedTopic === "expenses") {
     const records = scoped(workspace.expenses).filter((item) => relevant(item) && dated(item.date))
@@ -284,7 +325,7 @@ export async function buildLocalAnswer(
     }
     if (resolvedTopic === "manuals") return localAnswer(`There are no matching documents attached for ${scopeName}.`, equipment);
   }
-  return localAnswer(`I can help with records for ${property.name}. Ask what maintenance is due, when equipment was serviced, what you spent, or where to find a manual. Include the equipment name to narrow the results.`);
+  return localAnswer(`I can help with records for ${property.name}. Ask what maintenance is due, when equipment was serviced, what you spent, where to find a manual, or which sensor readings have changed. Include an equipment or sensor name to narrow the results.`);
 }
 
 const assistantSchema = {
@@ -309,13 +350,18 @@ export async function answerConversation(
 ): Promise<AssistantAnswer> {
   const local = await buildLocalAnswer(workspace, property, question, conversation);
   const shareableSources = local.sources.filter((source) => !source.document || options.shareExcerpts);
-  if (!options.online || local.urgency || detectTopic(question) === "troubleshooting" || !shareableSources.length) return local;
+  const topic = detectTopic(question);
+  if (!options.online || local.urgency || localRecordTopic(local) || ["troubleshooting", "sensors", "forecast", "review"].includes(topic) ||
+      !shareableSources.length) return local;
   if (!onlineAvailable("assistant")) return { ...local, warning: "Online assistance is unavailable. A local answer is shown." };
   const sources = shareableSources.map((source) => ({
     id: source.id,
     label: source.label,
     detail: source.detail?.slice(0, 800),
   }));
+  const recentQuestions = conversation?.propertyId === property.id ? conversation.turns.slice(-4)
+    .filter(turn => !localRecordTopic(turn.answer) && !["sensors", "forecast", "review"].includes(detectTopic(turn.question)))
+    .map(turn => turn.question) : undefined;
   try {
     const response = await onlineResult("assistant", [
       "You are a household records assistant. Use only supplied records. Summarize them and cite their IDs in sourceIds.",
@@ -324,7 +370,7 @@ export async function answerConversation(
       "Do not claim to verify a document you have not received. If evidence is limited, say what is missing. Return concise plain text, without URLs.",
     ].join(" "), [{ type: "input_text", text: JSON.stringify({
       question,
-      recentQuestions: conversation?.turns.slice(-4).map((item) => item.question),
+      recentQuestions,
       sources,
     }) }], assistantSchema, 850, fetcher);
     const answer = requiredText(response, "answer", 2600);

@@ -1,5 +1,10 @@
 "use client";
 
+import { PropertyReview } from "./property-review";
+import { AlertTask } from "./alert-task";
+import { InvoiceDownload } from "./service-record";
+import { FinanceView } from "./finance";
+import { SensorsView } from "./sensors";
 import { useState } from "react";
 import { appointmentsFor } from "../domain/calendar";
 import { reminderDue } from "../domain/upkeep";
@@ -17,7 +22,7 @@ function DueDate({ task, today }: { task: Task; today: string }) {
 }
 
 export function Overview({ property, workspace, navigate }: ViewProps & {
-  navigate: (section: "Property" | "Maintenance" | "Diagnose" | "Costs" | "Prevention" | "Assistant" | "Rooms" | "Service") => void;
+  navigate: (section: "Property" | "Maintenance" | "Diagnose" | "Costs" | "Prevention" | "Assistant" | "Rooms" | "Service", assetId?: string) => void;
 }) {
   const today = localDay(property.timeZone);
   const tasks = sortTasks(forProperty(workspace.tasks, property.id).filter((task) => task.status === "open"));
@@ -80,6 +85,7 @@ export function Overview({ property, workspace, navigate }: ViewProps & {
           <button className="button" onClick={() => navigate("Assistant")}>Ask the assistant</button>
           <button className="text-button" onClick={() => navigate("Diagnose")}>Diagnose an issue</button>
         </div>
+        <PropertyReview workspace={workspace} propertyId={property.id} today={today} navigate={navigate} />
       </div>
       <div className="stack">
         <section className="panel attention-panel">
@@ -197,11 +203,11 @@ export function DiagnoseView({ property, workspace, pending, submit }: ViewProps
   );
 }
 
-export function CostsView({ property, workspace, pending, submit }: ViewProps) {
+export function CostsView(props: ViewProps) {
+  const { property, workspace, pending, submit } = props;
   const propertyId = property.id;
   const assets = forProperty(workspace.assets, propertyId);
   const expenses = forProperty(workspace.expenses, propertyId).sort((a, b) => b.date.localeCompare(a.date));
-  const forecast = forProperty(workspace.forecast, propertyId);
   return (
     <div className="stack">
       <div className="split-grid">
@@ -213,6 +219,7 @@ export function CostsView({ property, workspace, pending, submit }: ViewProps) {
               <div>
                 <p className="record-title">{item.description}</p>
                 <p className="muted small">{displayDate(item.date)}{item.category ? ` · ${item.category}` : ""}</p>
+                <InvoiceDownload workspace={workspace} propertyId={propertyId} expenseId={item.id} />
               </div>
               <div className="actions">
                 <span className="amount">{money(item.amountMinor, item.currency)}</span>
@@ -242,25 +249,7 @@ export function CostsView({ property, workspace, pending, submit }: ViewProps) {
           </Editor>
         </section>}
       </div>
-      <section className="panel">
-        <h2>Cost forecast</h2>
-        <p className="muted">Update service and replacement assumptions on individual equipment records.</p>
-        <ul className="record-list">
-          {forecast.map((year) => <li key={year.year}>
-            <details>
-              <summary className="record-row"><span>{year.year}</span><span className="amount">{money(year.totalMinor, year.currency)}</span></summary>
-              <div className="stack">
-                <dl className="definition-list">
-                  <dt>Actual spending</dt><dd>{money(year.actualMinor, year.currency)}</dd>
-                  <dt>Estimated maintenance</dt><dd>{money(year.maintenanceMinor, year.currency)}</dd>
-                  <dt>Estimated replacements</dt><dd>{money(year.replacementMinor, year.currency)}</dd>
-                </dl>
-                {year.assumptions.length > 0 && <ul className="compact-list">{year.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>}
-              </div>
-            </details>
-          </li>)}
-        </ul>
-      </section>
+      <FinanceView key={property.id} {...props} />
     </div>
   );
 }
@@ -322,60 +311,65 @@ function WeatherCard({ propertyId }: { propertyId: string }) {
   );
 }
 
-export function PreventionView({ property, workspace, pending, submit }: ViewProps) {
+export function PreventionView(props: ViewProps) {
+  const { property, workspace, pending, submit } = props;
   const propertyId = property.id;
   const assets = forProperty(workspace.assets, propertyId);
-  const alerts = forProperty(workspace.alerts, propertyId).filter((alert) => alert.status === "open");
-  const readings = forProperty(workspace.readings, propertyId).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 10);
+  const alerts = forProperty(workspace.alerts, propertyId).filter((alert) => !alert.sensorId && alert.status === "open");
+  const readings = forProperty(workspace.readings, propertyId).filter(reading => !reading.sensorId).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 10);
   return (
-    <div className="split-grid">
-      <div className="stack">
-        <section className="panel attention-panel">
-          <h2>Sensor alerts</h2>
-          {!alerts.length && <p className="muted">No open alerts. Add readings for the same sensor to track trends.</p>}
-          <ul className="record-list">
-            {alerts.map((alert) => <li className="record-row" key={alert.id}>
-              <div><p className="record-title">{alert.title}</p><p>{alert.explanation}</p><p className="muted">{alert.recommendation}</p></div>
-              {workspace.access?.role !== "viewer" && <button className="text-button" disabled={pending} onClick={() =>
-                void submit({ type: "dismissAlert", propertyId, alertId: alert.id }, "Alert dismissed.")
-              }>Dismiss</button>}
-            </li>)}
-          </ul>
-        </section>
-        <WeatherCard key={propertyId} propertyId={propertyId} />
-      </div>
-      <div className="stack">
-        {workspace.access?.role !== "viewer" && <section className="panel">
-          <h2>Add a reading</h2>
-          <Editor pending={pending} label="Record reading" onSave={(data) => {
-            const date = optionalValue(data, "recordedAt");
-            return submit({
-              type: "addReading", propertyId, assetId: optionalValue(data, "assetId"), sensor: valueOf(data, "sensor"),
-              metric: valueOf(data, "metric") as ReadingMetric, value: Number(valueOf(data, "value")),
-              recordedAt: date ? new Date(date).toISOString() : new Date().toISOString(),
-            }, "Sensor reading recorded.");
-          }}>
-            <AssetField assets={assets} />
-            <Field label="Sensor name"><input name="sensor" required maxLength={100} placeholder="Attic sensor" /></Field>
-            <div className="field-grid">
-              <Field label="Measurement"><select name="metric">
-                {Object.entries(metrics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select></Field>
-              <Field label="Value"><input name="value" type="number" step="any" required /></Field>
-            </div>
-            <Field label="Recorded at (your device time)"><input name="recordedAt" type="datetime-local" /></Field>
-          </Editor>
-        </section>}
-        <section className="panel">
-          <h2>Recent readings</h2>
-          {!readings.length && <p className="muted">No readings recorded.</p>}
-          <ul className="record-list">
-            {readings.map((reading) => <li className="record-row" key={reading.id}>
-              <div><p className="record-title">{reading.sensor}</p><p className="muted small">{metrics[reading.metric]} · {displayTimestamp(reading.recordedAt, property.timeZone)}</p></div>
-              <span className="amount">{reading.value}</span>
-            </li>)}
-          </ul>
-        </section>
+    <div className="stack">
+      <SensorsView key={property.id} {...props} />
+      <div className="split-grid">
+        <div className="stack">
+          <section className="panel attention-panel">
+            <h2>Sensor alerts</h2>
+            {!alerts.length && <p className="muted">No open alerts. Add readings for the same sensor to track trends.</p>}
+            <ul className="record-list">
+              {alerts.map((alert) => <li className="record-row" key={alert.id}>
+                <div><p className="record-title">{alert.title}</p><p>{alert.explanation}</p><p className="muted">{alert.recommendation}</p>
+                  <AlertTask view={props} alert={alert} /></div>
+                {workspace.access?.role !== "viewer" && <button className="text-button" disabled={pending} onClick={() =>
+                  void submit({ type: "dismissAlert", propertyId, alertId: alert.id }, "Alert dismissed.")
+                }>Dismiss</button>}
+              </li>)}
+            </ul>
+          </section>
+          <WeatherCard key={propertyId} propertyId={propertyId} />
+        </div>
+        <div className="stack">
+          {workspace.access?.role !== "viewer" && <section className="panel">
+            <h2>Add a reading</h2>
+            <Editor pending={pending} label="Record reading" onSave={(data) => {
+              const date = optionalValue(data, "recordedAt");
+              return submit({
+                type: "addReading", propertyId, assetId: optionalValue(data, "assetId"), sensor: valueOf(data, "sensor"),
+                metric: valueOf(data, "metric") as ReadingMetric, value: Number(valueOf(data, "value")),
+                recordedAt: date ? new Date(date).toISOString() : new Date().toISOString(),
+              }, "Sensor reading recorded.");
+            }}>
+              <AssetField assets={assets} />
+              <Field label="Sensor name"><input name="sensor" required maxLength={100} placeholder="Attic sensor" /></Field>
+              <div className="field-grid">
+                <Field label="Measurement"><select name="metric">
+                  {Object.entries(metrics).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select></Field>
+                <Field label="Value"><input name="value" type="number" step="any" required /></Field>
+              </div>
+              <Field label="Recorded at (your device time)"><input name="recordedAt" type="datetime-local" /></Field>
+            </Editor>
+          </section>}
+          <section className="panel">
+            <h2>Recent readings</h2>
+            {!readings.length && <p className="muted">No readings recorded.</p>}
+            <ul className="record-list">
+              {readings.map((reading) => <li className="record-row" key={reading.id}>
+                <div><p className="record-title">{reading.sensor}</p><p className="muted small">{metrics[reading.metric]} · {displayTimestamp(reading.recordedAt, property.timeZone)}</p></div>
+                <span className="amount">{reading.value}</span>
+              </li>)}
+            </ul>
+          </section>
+        </div>
       </div>
     </div>
   );

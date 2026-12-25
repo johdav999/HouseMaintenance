@@ -4,7 +4,8 @@ import type { Transaction } from "./workspace-database.mjs";
 import { WorkspaceError } from "./workspace-validation";
 
 export const attachmentMaxBytes = 8 * 1024 * 1024;
-const workspaceQuota = 64 * 1024 * 1024;
+export const workspaceDocumentLimit = 500;
+export const workspaceQuota = 64 * 1024 * 1024;
 const fileTypes = ["manual", "warranty", "invoice", "other"] as const;
 type DocumentType = typeof fileTypes[number];
 
@@ -105,7 +106,7 @@ export async function saveAttachment(scope: AttachmentScope, type: string, name:
     scope.propertyId, scope.assetId, bytes.length, bytes);
     if (existing) return { ...existing as unknown as Attachment, duplicate: true };
     const [usage] = await database.all("SELECT COALESCE(SUM(size), 0) AS bytes, COUNT(*) AS items FROM workspace_attachments");
-    if (Number(usage?.bytes) + bytes.length > workspaceQuota || Number(usage?.items) >= 500) {
+    if (Number(usage?.bytes) + bytes.length > workspaceQuota || Number(usage?.items) >= workspaceDocumentLimit) {
       throw new WorkspaceError("The workspace has reached its attachment quota.", 413);
     }
     await database.run(`
@@ -125,8 +126,8 @@ export async function readStoredAttachment(database: Transaction, scope: Attachm
   return record as unknown as Attachment & { file: Uint8Array };
 }
 
-export function readAttachment(scope: AttachmentScope, id: string): Promise<Attachment & { file: Uint8Array }> {
-  return transaction(scope, database => readStoredAttachment(database, scope, id));
+export function readAttachment(scope: AttachmentScope, id: string, verify?: AttachmentVerification): Promise<Attachment & { file: Uint8Array }> {
+  return transaction(scope, database => readStoredAttachment(database, scope, id), verify);
 }
 
 export function removeAttachment(scope: AttachmentScope, id: string, verify?: AttachmentVerification): Promise<void> {

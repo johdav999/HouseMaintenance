@@ -4,7 +4,8 @@ import { currentDate, plusMonths } from "./workspace-validation";
 export function emptyWorkspace(): Workspace {
   return { properties: [], assets: [], tasks: [], history: [], expenses: [], diagnoses: [], requests: [],
     readings: [], alerts: [], forecast: [], rooms: [], dismissedSuggestions: [], contractors: [],
-    conversations: [], documentApplications: [] };
+    conversations: [], documentApplications: [], financeSettings: [], financeBudgets: [], financeProjects: [],
+    sensorSettings: [], sensorConnections: [] };
 }
 
 export function demoWorkspace(): Workspace {

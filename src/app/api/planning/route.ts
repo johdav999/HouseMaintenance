@@ -1,3 +1,4 @@
+import { requirePlan } from "../../../server/subscription";
 import { seasonalSuggestions } from "../../../domain/upkeep";
 import type { Workspace } from "../../../domain/workspace";
 import { lowestCityForecast, weatherSource } from "../../../integrations/weather";
@@ -61,6 +62,7 @@ export async function POST(request: Request) {
       throw new WorkspaceError("Enter a city name, optionally with its region or country.");
     }
     const workspace = await readWorkspace(verifyWorkspaceWrite(request));
+    if (input.ai === true) requirePlan(workspace.access?.plan, "plus");
     const suggestions = candidatesFor(workspace, propertyId);
     let weather = "";
     let freezeRisk = false;
@@ -86,7 +88,7 @@ export async function POST(request: Request) {
         const candidates = [...suggestions].sort((a, b) =>
           Number(priorities.includes(b.key)) - Number(priorities.includes(a.key))).slice(0, 12);
         try {
-          await workspaceAccess(request, "write");
+          requirePlan((await workspaceAccess(request, "write")).plan, "plus");
           const selection = await rank(workspace, propertyId, weather, candidates);
           priorities = [...new Set([...selection, ...priorities])].slice(0, 3);
         } catch (error) {

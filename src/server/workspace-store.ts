@@ -6,7 +6,8 @@ import { projectWorkspace } from "./workspace-planning";
 import { demoWorkspace, emptyWorkspace } from "./workspace-seed";
 
 const collections = ["assets", "tasks", "history", "expenses", "diagnoses", "requests", "readings", "alerts",
-  "rooms", "contractors", "conversations", "dismissedSuggestions", "documentApplications"] as const;
+  "rooms", "contractors", "conversations", "dismissedSuggestions", "documentApplications",
+  "financeSettings", "financeBudgets", "financeProjects", "sensorSettings", "sensorConnections"] as const;
 
 async function load(database: Transaction) {
   const workspace = emptyWorkspace();

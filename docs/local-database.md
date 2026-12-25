@@ -20,11 +20,14 @@ Set `HOUSEMAINTENANCE_DATABASE_URL` in `.env.local` to a PostgreSQL URL with the
 
 ## Back up and restore
 
-From the project directory, create a backup with a new filename. The backup includes attachment bytes, account records and other persistent workspace metadata. After restoration users sign in again and create new device tokens. The archive excludes active sessions, device credentials and failed sign-in counters. Keep backups private because they contain household records, documents and password hashes.
+From the project directory, create a backup with a new filename. The backup includes attachment bytes, account records and other persistent workspace metadata. After restoration users sign in again and create new device tokens and sensor keys. The archive excludes active sessions, device credentials, sensor token digests and failed sign-in counters. It preserves plans, account activity, registered sensors, finance projects and their expense links. Keep backups private because they contain household records, documents and password hashes.
 
 ```sh
 npm run db:backup -- .data/backups/home-2026-12-25.json
+npm run db:verify -- .data/backups/home-2026-12-25.json
 ```
+
+`db:verify` restores the archive into a new in-memory SQLite database. It checks SQL constraints, attachment hashes and references, then reports only counts and attachment bytes. It ignores `.env` files and never opens the configured workspace. A verification run does not replace a full recovery rehearsal with the target engine.
 
 To move between SQLite and PostgreSQL, create a backup with the source database settings first. Then stop the app, switch `.env.local` to a new SQLite path or an empty PostgreSQL database and restore before opening the app again. The same commands apply to recovering a local backup. The CLI uses the running shell's settings, then `.env.local`, then `.env`.
 

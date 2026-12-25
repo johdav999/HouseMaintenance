@@ -1,5 +1,6 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
 import { useEffect, useState } from "react";
 import { attachmentLink, documentKinds, type LibraryDocument } from "../domain/intelligence";
 import { DocumentReviewPanel } from "./intelligence-document-review";
@@ -23,6 +24,7 @@ export function DocumentsView({ property, workspace, pending, refresh }: ViewPro
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const canWrite = workspace.access?.role !== "viewer";
+  const canProcess = planIncludes(workspace.access?.plan, "plus");
   const canDelete = !workspace.access || workspace.access.role === "owner";
   const search = new URLSearchParams({ propertyId: property.id, q: query, assetId: filterAsset, type: filterType });
   const path = `/api/intelligence/documents?${search}`;
@@ -133,7 +135,8 @@ export function DocumentsView({ property, workspace, pending, refresh }: ViewPro
             </select>
           </Field>
         </div>
-        {showUpload && <Editor label="Attach file" pending={pending || busy} onSave={upload}>
+        {canWrite && !canProcess && <p className="small muted">You can upload, search and read documents. Applying document details to records requires Plus.</p>}
+        {showUpload && canWrite && <Editor label="Attach file" pending={pending || busy} onSave={upload}>
           <div className="field-grid">
             <Field label="Attach to">
               <select name="assetId" defaultValue={selected?.assetId ?? filterAsset} required>
@@ -182,7 +185,7 @@ export function DocumentsView({ property, workspace, pending, refresh }: ViewPro
             onClick={() => setLimit((value) => value + 24)}>Show more documents</button></div>}
         </section>
         {selected && <DocumentReviewPanel key={selected.id} document={selected} property={property}
-          asset={assets.find((asset) => asset.id === selected.assetId)} canWrite={canWrite && !busy && !pending}
+          asset={assets.find((asset) => asset.id === selected.assetId)} canWrite={canWrite && canProcess && !busy && !pending}
           canDelete={canDelete && !busy && !pending} onRemove={remove} refresh={refresh} />}
       </div>
     </div>

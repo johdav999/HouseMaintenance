@@ -1,5 +1,6 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Property, Workspace, WorkspaceCommand } from "../domain/workspace";
 import { HouseholdView } from "./household-view";
@@ -45,6 +46,7 @@ function useRequestSequence() {
 export function HouseWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace>();
   const [selectedId, setSelectedId] = useState("");
+  const [roomAssetId, setRoomAssetId] = useState<string>();
   const [section, setSection] = useState<Section>("Overview");
   const [editor, setEditor] = useState<"property" | "equipment">();
   const [signIn, setSignIn] = useState<Login>();
@@ -59,6 +61,7 @@ export function HouseWorkspace() {
     setWorkspace(undefined);
     setSignIn(method);
     setSelectedId("");
+    setRoomAssetId(undefined);
     setSection("Overview");
     setEditor(undefined);
     setMenu(false);
@@ -189,7 +192,8 @@ export function HouseWorkspace() {
     }
   }
 
-  function navigate(next: Section) {
+  function navigate(next: Section, assetId?: string) {
+    setRoomAssetId(next === "Rooms" ? assetId : undefined);
     setSection(next);
     setEditor(undefined);
     setMenu(false);
@@ -237,6 +241,7 @@ export function HouseWorkspace() {
   const view = property ? { property, workspace, pending, submit, refresh, navigateSource: navigate } : undefined;
   const owner = access.role === "owner";
   const viewer = access.role === "viewer";
+  const canAddProperty = owner && (!property || planIncludes(access.plan, "pro"));
 
   return (
     <div className="app-shell">
@@ -268,7 +273,7 @@ export function HouseWorkspace() {
         <header className="page-header">
           <div className="header-title">
             <h1>{activeSection === "Overview" ? property?.name : activeSection}</h1>
-            {activeSection === "Household" ? <p className="muted">Accounts and device access</p> : property && <p className="muted">
+            {activeSection === "Household" ? <p className="muted">Accounts, devices and household plans</p> : property && <p className="muted">
               {activeSection === "Overview" ? property.location : property.name}
               {property.id === "demo-home" && " · Sample property"}
             </p>}
@@ -277,6 +282,7 @@ export function HouseWorkspace() {
             {workspace.properties.length > 1 && property && activeSection !== "Household" && (
               <select aria-label="Current property" className="property-switch" value={property.id} onChange={(event) => {
                 setSelectedId(event.target.value);
+                setRoomAssetId(undefined);
                 setEditor(undefined);
                 setError("");
                 setNotice("");
@@ -284,7 +290,7 @@ export function HouseWorkspace() {
                 {workspace.properties.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             )}
-            {activeSection === "Property" && property && owner && (
+            {activeSection === "Property" && property && canAddProperty && (
               <button className="button" onClick={() => setEditor(editor === "property" ? undefined : "property")}>Add property</button>
             )}
             {["Overview", "Property", "Rooms"].includes(activeSection) && property && !viewer && (
@@ -296,10 +302,17 @@ export function HouseWorkspace() {
         </header>
         {error && <p role="alert" className="notice error">{error}</p>}
         {notice && <p role="status" className="notice">{notice}</p>}
+        {access.plan && access.plan !== "local" && activeSection !== "Household" && <p className="notice">
+          The {access.plan} plan simulator is active.{" "}
+          {owner && activeSection === "Property" && property && !canAddProperty && "Additional properties require Pro. "}
+          {owner
+            ? <button className="text-button" onClick={() => navigate("Household")}>Manage in Household</button>
+            : "Your household owner manages this test."}
+        </p>}
         {viewer && activeSection !== "Household" && <p className="notice">You have read-only access to this household.</p>}
         <div className="stack">
           {activeSection === "Household" && <HouseholdView key={access.userId} access={access} refresh={refresh} />}
-          {activeSection !== "Household" && (!property || editor === "property") && (owner ?
+          {activeSection !== "Household" && (!property || (editor === "property" && canAddProperty)) && (owner ?
             <PropertyEditor pending={pending} onSave={addProperty} /> : <p>The owner can add a property to get started.</p>)}
           {editor === "equipment" && view && !viewer && (
             <EquipmentEditor key={`equipment-${view.property.id}`} {...view} onSaved={() => {
@@ -310,7 +323,7 @@ export function HouseWorkspace() {
           {view && activeSection !== "Household" && <div className="stack" key={`section-${access.userId}-${view.property.id}`}>
             {activeSection === "Overview" && <Overview {...view} navigate={navigate} />}
             {activeSection === "Property" && <PropertyView {...view} />}
-            {activeSection === "Rooms" && <RoomsView {...view} />}
+            {activeSection === "Rooms" && <RoomsView key={roomAssetId} {...view} focusAssetId={roomAssetId} />}
             {activeSection === "Maintenance" && <>
               <MaintenanceHub {...view} />
               <MaintenanceView {...view} />

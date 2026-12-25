@@ -53,3 +53,7 @@ Passwords are stored as salted, versioned scrypt records. The parameters follow 
 | `changePassword` | `currentPassword`, `password` |
 | `issueDevice` | `currentPassword`. The response contains the new `deviceToken` once. |
 | `revokeDevice` | No other fields |
+
+## Plans and operational access
+
+Only the owner can change finance assumptions, set or remove budgets, delete projects, register sensors, control ingestion and issue sensor keys. Editors can create renovation projects, link expenses and import readings. A sensor key permits ingestion only. The owner browser session also has [Plans and usage](administration.md). A device token cannot administer members or test subscriptions. Account and plan activity are private.

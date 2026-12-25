@@ -1,6 +1,8 @@
+import { sensorTokenPrefix } from "../domain/sensors";
 import { ownerCommands, type HouseholdAccess } from "../domain/household";
 import type { Workspace } from "../domain/workspace";
 import { accounts, digest, sameSecret, sessions, sessionSeconds, type Metadata } from "./household-credentials";
+import { checkPlanCommand, subscriptionSummary } from "./subscription";
 import { withWorkspaceMetadata } from "./workspace-store";
 import { object, requiredText, WorkspaceError } from "./workspace-validation";
 
@@ -50,7 +52,7 @@ export function checkAccountTransport(request: Request) {
 
 export function bearer(request: Request) {
   const header = request.headers.get("authorization");
-  return header?.startsWith("Bearer ") ? header.slice(7) : "";
+  return header?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
 }
 
 export function sessionDigest(request: Request) {
@@ -76,6 +78,7 @@ export function resolveAccess(request: Request, metadata: Metadata, permission: 
   checkOrigin(request);
   const users = accounts(metadata);
   const auth = bearer(request);
+  if (auth.startsWith(sensorTokenPrefix)) throw new WorkspaceError("Sensor keys allow ingestion only.", 403);
   const sessionId = sessionDigest(request);
   const session = !request.headers.has("authorization") && sessionId
     ? sessions(metadata).find(item => item.digest === sessionId) : undefined;
@@ -95,7 +98,7 @@ export function resolveAccess(request: Request, metadata: Metadata, permission: 
   if (permission === "owner" && user.role !== "owner") throw new WorkspaceError("Only the household owner can do this.", 403);
   if (permission === "write" && user.role === "viewer") throw new WorkspaceError("This account has read-only access.", 403);
   return {
-    mode: "account", userId: user.id, name: user.name, role: user.role, deviceEnabled: !!user.deviceDigest,
+    mode: "account", plan: subscriptionSummary(metadata).accessPlan, userId: user.id, name: user.name, role: user.role, deviceEnabled: !!user.deviceDigest,
     members: users.map(({ id, name, role, username }) => ({
       id, name, role, username: user.role === "owner" || id === user.id ? username : undefined,
     })),
@@ -131,5 +134,6 @@ export function verifyWorkspaceWrite(request: Request, command?: unknown) {
   const permission = type && ownerCommands.has(type) ? "owner" : "write";
   return (workspace: Workspace, metadata: Metadata) => {
     workspace.access = resolveAccess(request, metadata, permission);
+    if (type) checkPlanCommand(workspace.access.plan, type, workspace.properties.length);
   };
 }

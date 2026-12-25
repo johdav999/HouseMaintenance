@@ -1,3 +1,4 @@
+import { requirePlan } from "../../../../server/subscription";
 import { applyDocumentReview, inspectDocument, searchDocuments } from "../../../../server/intelligence-documents";
 import { intelligenceFailure, intelligenceInput, intelligenceResponse } from "../../../../server/intelligence-http";
 import { authorizeWorkspace, resolveAccess, verifyWorkspaceWrite } from "../../../../server/workspace-auth";
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
     if (!property) throw new WorkspaceError("Property was not found.", 404);
     if (id) {
       if (!assetId) throw new WorkspaceError("Select the document’s equipment.");
-      const attachment = await readAttachment({ propertyId, assetId }, id);
+      const attachment = await readAttachment({ propertyId, assetId }, id, metadata => { resolveAccess(request, metadata); });
       return intelligenceResponse(await inspectDocument(workspace, property, attachment, false));
     }
     const q = optionalText(params, "q", 160) ?? "";
@@ -43,17 +44,20 @@ export async function POST(request: Request) {
     const id = requiredText(input, "id");
     const action = requiredText(input, "action", 20);
     if (action !== "extract" && action !== "apply") throw new WorkspaceError("Choose extract or apply.");
+    const verify = verifyWorkspaceWrite(request);
     if (action === "extract") {
-      const document = await readAttachment({ propertyId, assetId }, id);
-      const workspace = await readWorkspace(verifyWorkspaceWrite(request));
+      const workspace = await readWorkspace(verify);
+      requirePlan(workspace.access?.plan, "plus");
+      const document = await readAttachment({ propertyId, assetId }, id, metadata => { resolveAccess(request, metadata, "write"); });
       const property = workspace.properties.find((item) => item.id === propertyId);
       if (!property) throw new WorkspaceError("Property was not found.", 404);
       return intelligenceResponse(await inspectDocument(workspace, property, document, input.allowOnline === true));
     }
     const updated = await writeWorkspaceChange(async (workspace, database) => {
+      requirePlan(workspace.access?.plan, "plus");
       const document = await readStoredAttachment(database, { propertyId, assetId }, id);
       applyDocumentReview(workspace, propertyId, document, input, applyWorkspaceCommand);
-    }, verifyWorkspaceWrite(request));
+    }, verify);
     const application = updated.documentApplications.find((item) => item.propertyId === propertyId &&
       item.attachmentId === id && item.kind === input.kind);
     return intelligenceResponse({ application }, 201);

@@ -73,6 +73,19 @@ These endpoints use the same access credentials. For GET, fields are query param
 
 Document review fields use strings, including decimal expense amounts in major currency units. They are validated and converted to minor units on application. See [document and assistant limits](intelligence.md).
 
+## Planning, sensors and administration
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/finance` | Select a property, horizon and scenario. Returns JSON or a downloadable Excel or PDF report. See [settings, project and budget commands](finance.md). |
+| `POST /api/sensors/import` | Validate a batch without saving. Commit reviewed rows using `importSensorReadings`. |
+| `GET /api/sensors/token`, `POST /api/sensors/token` | Owner-only status and key management. Issued keys cannot read workspace data. |
+| `POST /api/sensors/ingest` | Write readings under one enabled sensor credential. See [sensor commands and units](sensors.md). |
+| `GET /api/administration`, `POST /api/administration` | Owner browser session only. [Test subscriptions, usage and activity](administration.md). |
+| `GET /api/health`, `GET /api/ready` | Process liveness and database readiness for [private deployment](deployment.md). |
+
+Use `planAlert` with `propertyId` and `alertId` to create a review task for an open alert. The server verifies scope and links the task using `alertId`. A repeated command returns the existing task, including after completion. The separate `dismissAlert` command acknowledges the alert.
+
 ## Sensor units
 
 `humidity` is relative humidity in percent, `temperature` is degrees Celsius, `waterFlow` is liters per minute, and `energy` is kWh over the sensor's measurement interval. Alerts explain the observations that crossed a threshold.

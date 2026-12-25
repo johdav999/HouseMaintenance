@@ -79,7 +79,7 @@ export interface DocumentReview {
   warning?: string;
 }
 
-export type AssistantSection = "Property" | "Maintenance" | "Costs" | "Service";
+export type AssistantSection = "Property" | "Maintenance" | "Costs" | "Service" | "Rooms" | "Prevention";
 
 export interface AssistantSource {
   id: string;

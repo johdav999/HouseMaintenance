@@ -42,6 +42,8 @@ function parsePdf(bytes: Uint8Array): Promise<PdfText | undefined> {
       workerData: { bytes: input, maxCharacters, maxPages: pdfMaxPages },
       transferList: [input.buffer],
       resourceLimits: { maxOldGenerationSizeMb: 72, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 },
+      // Do not run parent preloads (including hosted secret validation) in a document worker.
+      execArgv: [],
       env: {},
       stdout: true,
       stderr: true,

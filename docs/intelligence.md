@@ -18,7 +18,11 @@ To correct a mistaken invoice expense, the owner can remove it in **Costs** and 
 
 Open **Assistant** and choose a saved conversation or start a new one. Ask what is due, when equipment was serviced, what you spent in a period, which warranty dates are recorded, or where to find a manual. Include an equipment name or model to narrow the results. Follow-up questions can refer to equipment and date ranges from the recent discussion.
 
-Open **Sources** in an answer to see the records and excerpts it used. Document links download the original. Other sources link to the relevant workspace section. Local safety guidance takes precedence when a question describes signs of a hazardous condition.
+Open **Sources** in an answer to see the records and excerpts it used. Document links download the original. Linked records open their workspace section. Local safety guidance takes precedence when a question describes signs of a hazardous condition.
+
+Ask for the latest reading, a recent trend, or sensor alerts using the name shown in **Prevention**. For example, ask “How has attic humidity changed over the past seven days?” or “Does the garage water meter have any open alerts?” The answer shows the selected property's recorded values and timestamps, including the reporting state, a baseline when available, and supporting readings for an alert. Trend comparisons describe the range and the change between the first and last observations. Follow-up questions can use the same sensor or choose a shorter period.
+
+Ask about the property's maintenance and replacement cost forecast by naming the horizon and scenario. For example, ask “Show the 10-year cost forecast,” then “What about the high scenario?” The forecast cites the assumptions and distinguishes historical expenses from modeled costs.
 
 The workspace saves conversations by property. Members with read access can view saved chats and documents. Editors and owners can upload, apply reviews, and ask questions. Owners can remove documents and conversations.
 
@@ -29,6 +33,10 @@ Set `OPENAI_API_KEY` and `OPENAI_EVIDENCE_MODEL` server-side to enable the docum
 After you select **Send this document to OpenAI for extraction** and click **Extract with OpenAI**, the app sends a bounded excerpt for a text file or readable PDF. For a PDF without readable text or a photo, it sends the selected file. Any proposed values still require confirmation.
 
 Assistant answers are local by default. **Use OpenAI for this question** sends the current question, up to four recent questions, and matching workspace record details for that turn. **Include matching document excerpts** also permits sending matching attachment titles and excerpts. The assistant sends excerpts as text and does not send original files. The app asks the provider to disable storing Responses API results. The app stores the resulting conversation in the workspace.
+
+Ask “What needs attention around the house?” for the [property health review](upkeep.md#property-health). The assistant lists up to eight matching items, with links to their equipment records. Open Overview to view and filter the full list.
+
+Property health, sensor and cost forecast questions use local answers. Their questions and follow-ups stay in the workspace and are excluded from later online requests.
 
 ## Verify locally
 

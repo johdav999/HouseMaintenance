@@ -8,6 +8,7 @@ import {
 import {
   bearer, checkAccountTransport, checkOrigin, noCache, resolveAccess, sessionDigest, workspaceSessionCookie,
 } from "./workspace-auth";
+import { recordAccountActivity } from "./subscription";
 import { withWorkspaceMetadata } from "./workspace-store";
 import { object, requiredText, WorkspaceError } from "./workspace-validation";
 
@@ -119,6 +120,7 @@ export async function manageHousehold(request: Request) {
     const users = accounts(metadata);
     const me = users.find(user => user.id === access.userId);
     if (access.userId !== before.id || before.password !== me?.password) throw new WorkspaceError("Sign in again.", 401);
+    let member = access.name;
     let session: string | undefined;
     let deviceToken: string | undefined;
     if (action === "claim" || action === "addMember") {
@@ -132,6 +134,7 @@ export async function manageHousehold(request: Request) {
         role: action === "claim" ? "owner" : memberRole(input),
       };
       users.push(user);
+      member = user.name;
       if (action === "claim") {
         metadata.delete(sessionsKey);
         metadata.delete(attemptsKey);
@@ -148,6 +151,7 @@ export async function manageHousehold(request: Request) {
     } else {
       const target = users.find(item => item.id === requiredText(input, "userId"));
       if (!target) throw new WorkspaceError("Member not found.", 404);
+      member = target.name;
       if (target.role === "owner") throw new WorkspaceError("The owner cannot be removed or reassigned.", 409);
       confirm(input);
       switch (action) {
@@ -160,6 +164,7 @@ export async function manageHousehold(request: Request) {
       revokeSessions(metadata, target.id);
       metadata.set(attemptsKey, JSON.stringify(recentAttempts(metadata).filter(row => row.usernameDigest !== digest(target.username))));
     }
+    recordAccountActivity(metadata, action === "claim" ? member : access.name, action, member);
     metadata.set(accountKey, JSON.stringify(users));
     return { session, deviceToken };
   }, action === "removeMember" ? workspace => {

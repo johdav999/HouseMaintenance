@@ -1,7 +1,8 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { addDays, appointmentsFor } from "../domain/calendar";
+import { addDays, appointmentsFor, calendarNotices, reminderLead } from "../domain/calendar";
 import type { Task } from "../domain/workspace";
 import { reminderDue, reminderStorageKey, type Suggestion } from "../domain/upkeep";
 import { MaintenanceCalendar } from "./maintenance-calendar";
@@ -31,6 +32,12 @@ function remindersEnabledFor(account: string) {
   } catch { return false; }
 }
 
+function leadFor(account: string) {
+  try {
+    return reminderLead(localStorage.getItem("housemaintenance:reminders:lead:" + account));
+  } catch { return 1; }
+}
+
 export function ReminderWatcher({ workspace }: ViewProps) {
   const account = reminderAccount(workspace);
   useEffect(() => {
@@ -40,12 +47,12 @@ export function ReminderWatcher({ workspace }: ViewProps) {
         if (localStorage.getItem(`housemaintenance:reminders:enabled:${account}`) !== "1") return;
         for (const property of workspace.properties) {
           const today = localDay(property.timeZone);
-          const due = workspace.tasks.filter(task => task.propertyId === property.id &&
-            reminderDue(task, today));
-          for (const task of due) {
-            const key = reminderStorageKey(account, property.id, task.id, today);
+          const tasks = forProperty(workspace.tasks, property.id);
+          const visits = appointmentsFor(tasks, forProperty(workspace.requests, property.id));
+          for (const notice of calendarNotices(tasks, visits, today, leadFor(account))) {
+            const key = reminderStorageKey(account, property.id, notice.id, today);
             if (localStorage.getItem(key)) continue;
-            new Notification(task.title, { body: `Due ${task.dueOn} · ${property.name}` });
+            new Notification(notice.title, { body: notice.detail + " · " + property.name });
             localStorage.setItem(key, "1");
           }
         }
@@ -60,7 +67,7 @@ export function ReminderWatcher({ workspace }: ViewProps) {
       window.clearInterval(timer);
       window.removeEventListener("housemaintenance-reminders-enabled", checkReminders);
     };
-  }, [account, workspace.properties, workspace.tasks]);
+  }, [account, workspace.properties, workspace.tasks, workspace.requests]);
   return null;
 }
 
@@ -103,6 +110,8 @@ function TaskList({ workspace, property, pending, submit, navigateSource, tasks,
             </span>
           </div>
           <p className="small muted">{task.reason}</p>
+          {task.alertId && <button className="text-button" type="button"
+            onClick={() => navigateSource?.("Prevention")}>View sensor evidence</button>}
           <div className="actions small muted">
             {members.length > 0 && <span>{assignee ? "Assigned to " + assignee : "Unassigned"}</span>}
             {task.intervalMonths && <span>Every {task.intervalMonths} {task.intervalMonths === 1 ? "month" : "months"}</span>}
@@ -187,6 +196,7 @@ function Suggestions({ property, workspace, pending, submit }: ViewProps) {
     finally { setLoading(false); }
   }
 
+  const canRank = planIncludes(workspace.access?.plan, "plus");
   const priorities = context?.priorities ?? [];
   const rank = (key: string) => priorities.includes(key) ? priorities.indexOf(key) : priorities.length;
   const visible = suggestions?.filter(s => !workspace.dismissedSuggestions.some(item => item.key === s.key) &&
@@ -198,18 +208,20 @@ function Suggestions({ property, workspace, pending, submit }: ViewProps) {
     </div>
     <p className="muted small">Based on your equipment, service history and open work. Check the manufacturer’s guidance before adding a task.</p>
     {canWrite && <details className="planning-options">
-      <summary>Check weather or rank suggestions online</summary>
+      <summary>{canRank ? "Check weather or rank suggestions online" : "Check weather"}</summary>
       <div className="stack">
         <Field label="City for weather">
           <input value={city} maxLength={100} disabled={loading} placeholder="City, region or country"
             onChange={event => { setCity(event.target.value); setContext(undefined); }} />
         </Field>
-        <p className="small muted">Both actions send the city to Open-Meteo. Online ranking also shares the forecast, suggested equipment reviews and recent service titles with the configured AI provider.</p>
+        <p className="small muted">Weather checks send the city to Open-Meteo. {canRank
+          ? "Online ranking also shares the forecast, suggested equipment reviews and recent service titles with the configured AI provider."
+          : "Online ranking requires Plus."}</p>
         <div className="actions">
           <button className="button" type="button" disabled={loading || city.trim().length < 2}
             onClick={() => void getContext(false)}>Get local weather</button>
-          <button className="button" type="button" disabled={loading || city.trim().length < 2}
-            onClick={() => void getContext(true)}>Get weather &amp; online ranking</button>
+          {canRank && <button className="button" type="button" disabled={loading || city.trim().length < 2}
+            onClick={() => void getContext(true)}>Get weather &amp; online ranking</button>}
         </div>
         {loading && <p role="status">Checking conditions…</p>}
       </div>
@@ -249,9 +261,18 @@ export function MaintenanceHub(props: ViewProps) {
   const today = localDay(property.timeZone);
   const account = reminderAccount(workspace);
   const [notice, setNotice] = useState("");
+  const lead = useSyncExternalStore(subscribeReminderSettings, () => leadFor(account), () => 1 as const);
   const enabled = useSyncExternalStore(subscribeReminderSettings, () => remindersEnabledFor(account), () => false);
   const tasks = sortTasks(forProperty(workspace.tasks, property.id).filter(task => task.status === "open"));
   const appointments = appointmentsFor(tasks, forProperty(workspace.requests, property.id));
+
+  function changeLead(value: string) {
+    try {
+      localStorage.setItem("housemaintenance:reminders:lead:" + account, String(reminderLead(value)));
+      window.dispatchEvent(new Event("housemaintenance-reminders-enabled"));
+      setNotice("Reminder timing updated. Export again to change alarms in your calendar.");
+    } catch { setNotice("Could not save your reminder timing in this browser."); }
+  }
 
   function disableNotifications() {
     try {
@@ -280,7 +301,7 @@ export function MaintenanceHub(props: ViewProps) {
     </div>
     {notice && <p role="status" className="notice">{notice}</p>}
     <MaintenanceCalendar today={today} tasks={tasks} appointments={appointments} timeZone={property.timeZone}
-      enabled={enabled} onToggle={enabled ? disableNotifications : enableNotifications} />
+      lead={lead} onLead={changeLead} enabled={enabled} onToggle={enabled ? disableNotifications : enableNotifications} />
     <TaskList {...props} tasks={tasks} today={today} />
     <Suggestions {...props} />
   </div>;

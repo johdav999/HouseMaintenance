@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { addDays, buildCalendar, type Appointment } from "../domain/calendar";
+import { addDays, buildCalendar, type Appointment, type ReminderLead } from "../domain/calendar";
 import type { Task } from "../domain/workspace";
 import { displayDate, messageOf } from "./workspace-controls";
 
@@ -18,11 +18,13 @@ type CalendarProps = {
   timeZone: string;
   tasks: Task[];
   appointments: Appointment[];
+  lead: ReminderLead;
+  onLead: (value: string) => void;
   enabled: boolean;
   onToggle: () => void;
 };
 
-export function MaintenanceCalendar({ today, timeZone, tasks, appointments, enabled, onToggle }: CalendarProps) {
+export function MaintenanceCalendar({ today, timeZone, tasks, appointments, enabled, onToggle, lead, onLead }: CalendarProps) {
   const [selectedDay, setSelectedDay] = useState(today);
   const [error, setError] = useState("");
   const first = selectedDay.slice(0, 7) + "-01";
@@ -44,7 +46,7 @@ export function MaintenanceCalendar({ today, timeZone, tasks, appointments, enab
   function download() {
     try {
       setError("");
-      const content = buildCalendar(tasks, appointments, timeZone);
+      const content = buildCalendar(tasks, appointments, timeZone, new Date(), lead);
       const url = URL.createObjectURL(new Blob([content], { type: "text/calendar;charset=utf-8" }));
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -117,9 +119,19 @@ export function MaintenanceCalendar({ today, timeZone, tasks, appointments, enab
         </ul> : <p className="muted small">No appointments or deadlines this month.</p>}
       </div>
     </div>
-    <p className="muted small">Reminders are {enabled ? "on" : "off"} for this account in this browser.
-      {" "}Keep the app open for notifications. The .ics file includes one-day alerts.
-      {" "}Export a new file after schedule changes.</p>
+    <div className="calendar-reminder-settings">
+      <label className="field">Reminder timing
+        <select value={lead} onChange={event => onLead(event.target.value)}>
+          <option value="0">On the day</option>
+          <option value="1">1 day before</option>
+          <option value="3">3 days before</option>
+          <option value="7">1 week before</option>
+        </select>
+      </label>
+      <p className="muted small">Reminders are {enabled ? "on" : "off"} for this account in this browser.
+      {" "}Keep the app open for task and visit reminders. You’ll also get a reminder on the day.
+        {" "}Calendar exports use the timing selected here. Export again after changes.</p>
+    </div>
     {error && <p role="alert" className="notice error">{error}</p>}
   </section>;
 }

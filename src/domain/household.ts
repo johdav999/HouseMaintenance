@@ -1,3 +1,5 @@
+import type { AccessPlan } from "./administration";
+
 export type HouseholdRole = "owner" | "editor" | "viewer";
 
 export interface HouseholdMember {
@@ -14,9 +16,12 @@ export interface HouseholdAccess {
   userId: string;
   members: HouseholdMember[];
   deviceEnabled?: boolean;
+  plan?: AccessPlan;
 }
 
 export const ownerCommands = new Set([
+  "setFinanceSettings", "setFinanceBudget", "removeFinanceBudget", "removeFinanceProject",
+  "setSensorIngestion", "createSensor", "updateSensor",
   "addProperty", "updateProperty", "authorizeRequest", "recordContact", "approveQuote",
   "reopenRequest", "confirmBooking", "cancelRequest", "completeRequest",
   "removeExpense", "retireAsset", "removeRoom", "archiveContractor", "deleteConversation",

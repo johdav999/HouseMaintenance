@@ -48,3 +48,15 @@
   .room-tile { min-height: 68px; padding: 9px; }
   .floor-map { gap: 12px; }
 }
+.condition-overview .condition-chart { display: flex; height: 12px; gap: 3px; border-radius: 6px; overflow: hidden; }
+.condition-overview .good { background: var(--primary); }
+.condition-overview .fair { background: #d3a44b; }
+.condition-overview .poor { background: #ad5144; }
+.condition-overview .unknown { background: #c9d2cd; }
+.condition-legend { display: flex; gap: 5px 20px; flex-wrap: wrap; font-size: .88rem; }
+.condition-legend span { display: inline-flex; gap: 7px; align-items: center; }
+.condition-legend i { width: .72rem; height: .72rem; border-radius: 50%; }
+.condition-filter { padding-top: 12px; }
+.condition-filter .record-list { max-height: 18rem; overflow: auto; }
+.condition-filter .record-row { flex-wrap: wrap; }
+.room-record { scroll-margin-block: 12px; }

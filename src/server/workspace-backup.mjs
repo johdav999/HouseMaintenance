@@ -9,6 +9,10 @@ const archiveFormat = "housemaintenance-workspace";
 const archiveVersion = 1;
 const excludedMetadata = new Set([schemaKey, initializedKey, "household:sessions", "household:attempts"]);
 
+function canRestoreMetadata(key) {
+  return typeof key === "string" && !excludedMetadata.has(key) && !key.startsWith("sensor_ingest_digest:");
+}
+
 function portableMetadata(key, value) {
   if (key !== "household:accounts") return value;
   const users = JSON.parse(value);
@@ -34,7 +38,7 @@ export async function backupWorkspace(filename, config = workspaceDatabaseConfig
       version: archiveVersion,
       schemaVersion,
       createdAt: new Date().toISOString(),
-      metadata: [...metadata].filter(([key]) => !excludedMetadata.has(key))
+      metadata: [...metadata].filter(([key]) => canRestoreMetadata(key))
         .map(([key, value]) => [key, portableMetadata(key, value)]),
       properties,
       records,
@@ -110,10 +114,21 @@ export async function restoreWorkspace(filename, config = workspaceDatabaseConfi
       if (!restored) throw invalidArchive();
     }
     for (const [key, value] of archive.metadata) {
-      if (!excludedMetadata.has(key)) await putMetadata(database, key, portableMetadata(key, value));
+      if (canRestoreMetadata(key)) await putMetadata(database, key, portableMetadata(key, value));
     }
     await putMetadata(database, initializedKey, "1");
   }, config);
+  return {
+    properties: archive.properties.length,
+    records: archive.records.length,
+    attachments: archive.attachments.length,
+    bytes: archive.attachments.reduce((total, item) => total + item.size, 0),
+  };
+}
+
+/** Exercise the real restore path without touching the configured workspace. @param {string} filename */
+export function verifyWorkspaceBackup(filename) {
+  return restoreWorkspace(filename, { sqlitePath: ":memory:" });
 }
 
 /** @param {Uint8Array} value */

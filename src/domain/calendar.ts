@@ -11,7 +11,7 @@ export function appointmentsFor(tasks: Task[], requests: ServiceRequest[]): Appo
     time: request.approval!.time,
   }));
   for (const task of tasks) {
-    if (!task.appointmentOn || booked.some(item =>
+    if (task.status !== "open" || !task.appointmentOn || booked.some(item =>
       item.taskId === task.id && item.approval?.appointmentOn === task.appointmentOn)) continue;
     items.push({ id: "task-appointment-" + task.id, title: "Appointment: " + task.title, date: task.appointmentOn });
   }
@@ -74,7 +74,30 @@ export function appointmentInstant(date: string, time: string, timeZone: string)
   return match === undefined ? undefined : new Date(match);
 }
 
-export function buildCalendar(tasks: Task[], appointments: Appointment[], timeZone: string, now = new Date()) {
+export type ReminderLead = 0 | 1 | 3 | 7;
+
+export function reminderLead(value: string | null): ReminderLead {
+  if (value === "0") return 0;
+  if (value === "3") return 3;
+  if (value === "7") return 7;
+  return 1;
+}
+
+// Use property-local calendar days so a change of UTC offset never moves a reminder.
+export function calendarNotices(tasks: Task[], visits: Appointment[], today: string, lead: ReminderLead) {
+  const early = addDays(today, lead);
+  const notices = tasks.filter(task => task.status === "open" &&
+    (!task.snoozedUntil || task.snoozedUntil <= today) && (task.dueOn <= today || task.dueOn === early))
+    .map(task => ({ id: task.id, title: task.title, detail: "Due " + task.dueOn }));
+  for (const visit of visits) {
+    if (visit.date !== today && visit.date !== early) continue;
+    notices.push({ id: visit.id, title: visit.title, detail: visit.date + (visit.time ? " · " + visit.time : "") });
+  }
+  return notices;
+}
+
+export function buildCalendar(tasks: Task[], appointments: Appointment[], timeZone: string, now = new Date(),
+  lead: ReminderLead = 1) {
   const events: (Appointment & { description: string })[] = [
     ...tasks.filter(task => task.status === "open").map(task => ({
       id: task.id, title: task.title, date: task.dueOn, description: task.reason,
@@ -90,7 +113,7 @@ export function buildCalendar(tasks: Task[], appointments: Appointment[], timeZo
       instant ? "DTSTART:" + stamp(instant) : "DTSTART;VALUE=DATE:" + event.date.replaceAll("-", ""),
       instant ? "DURATION:PT1H" : "DTEND;VALUE=DATE:" + addDays(event.date, 1).replaceAll("-", ""),
       "SUMMARY:" + text(event.title), "DESCRIPTION:" + text(event.description),
-      "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", "DESCRIPTION:" + text(event.title), "END:VALARM", "END:VEVENT",
+      "BEGIN:VALARM", "ACTION:DISPLAY", lead ? "TRIGGER:-P" + lead + "D" : "TRIGGER:PT0S", "DESCRIPTION:" + text(event.title), "END:VALARM", "END:VEVENT",
     );
   }
   lines.push("END:VCALENDAR");

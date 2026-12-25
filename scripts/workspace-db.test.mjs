@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { backupWorkspace, restoreWorkspace, rotateWorkspaceBackups } from "../src/server/workspace-backup.mjs";
+import { backupWorkspace, restoreWorkspace, rotateWorkspaceBackups, verifyWorkspaceBackup } from "../src/server/workspace-backup.mjs";
 import { initializedKey, readMetadata, schemaKey, schemaVersion, withDatabaseTransaction } from "../src/server/workspace-database.mjs";
 
 const document = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x00, 0xff, 0xfe, 0x0d, 0x0a]);
@@ -28,6 +28,7 @@ function legacyWorkspace(path) {
         created_at TEXT NOT NULL, file BLOB NOT NULL CHECK (length(file) = size)
       ) STRICT;
       INSERT INTO workspace_metadata(key, value) VALUES ('schema-version', '1'),
+        ('sensor_ingest_digest:test-sensor', 'test-sensor-to-omit'), ('household:subscription', '{"revision":4}'),
         ('household:sessions', 'test-session-to-omit'), ('household:attempts', 'test-attempt-to-omit'), ('test:other', 'preserve');
       INSERT INTO workspace_properties(id, payload) VALUES
         ('z-home', '{"id":"z-home","name":"Ångström"}'), ('a-home', '{"id":"a-home","name":"Other"}');
@@ -52,6 +53,8 @@ async function assertWorkspace(config, restored) {
     assert.equal(metadata.get("household:accounts"), restored ? accounts : deviceAccounts);
     assert.equal(metadata.get("test:other"), "preserve");
     assert.equal(metadata.has("household:sessions"), !restored);
+    assert.equal(metadata.has("sensor_ingest_digest:test-sensor"), !restored);
+    assert.equal(metadata.get("household:subscription"), '{"revision":4}');
     assert.equal(metadata.has("household:attempts"), !restored);
     const properties = await database.all("SELECT id, payload FROM workspace_properties ORDER BY position, id");
     assert.deepEqual(properties.map(({ id }) => id), ["z-home", "a-home"]);
@@ -81,7 +84,10 @@ test("migrates a SQLite v1 workspace and round-trips its ordered records, metada
 
   await backupWorkspace(archive, sqlite);
   const contents = await readFile(archive, "utf8");
-  assert.doesNotMatch(contents, /test-session-to-omit|test-attempt-to-omit|test-device-to-omit/);
+  assert.deepEqual(await verifyWorkspaceBackup(archive), {
+    properties: 2, records: 2, attachments: 1, bytes: document.length,
+  });
+  assert.doesNotMatch(contents, /test-session-to-omit|test-attempt-to-omit|test-device-to-omit|test-sensor-to-omit|sensor_ingest_digest/);
   await assert.rejects(backupWorkspace(archive, sqlite), { code: "EEXIST" });
   assert.equal(await readFile(archive, "utf8"), contents);
   await assert.rejects(restoreWorkspace(archive, sqlite), /fresh workspace database/);
@@ -91,6 +97,7 @@ test("migrates a SQLite v1 workspace and round-trips its ordered records, metada
   const altered = JSON.parse(contents);
   altered.attachments[0].sha256 = "corrupt";
   await writeFile(damaged, JSON.stringify(altered));
+  await assert.rejects(verifyWorkspaceBackup(damaged), /damaged HouseMaintenance backup/);
   await assert.rejects(restoreWorkspace(damaged, freshSqlite), /damaged HouseMaintenance backup/);
 
   const brokenReferences = join(directory, "broken-references.json");
@@ -98,8 +105,13 @@ test("migrates a SQLite v1 workspace and round-trips its ordered records, metada
   broken.records[0].property_id = "missing-property";
   broken.records[0].payload = JSON.stringify({ id: broken.records[0].id, propertyId: "missing-property" });
   await writeFile(brokenReferences, JSON.stringify(broken));
+  await assert.rejects(verifyWorkspaceBackup(brokenReferences), /FOREIGN KEY/);
   await assert.rejects(restoreWorkspace(brokenReferences, freshSqlite), /FOREIGN KEY/);
-  await restoreWorkspace(archive, freshSqlite);
+  const olderExport = join(directory, "previous-export.json");
+  const previous = JSON.parse(contents);
+  previous.metadata.push(["sensor_ingest_digest:test-sensor", "revoked-key"]);
+  await writeFile(olderExport, JSON.stringify(previous));
+  await restoreWorkspace(olderExport, freshSqlite);
   await assertWorkspace(freshSqlite, true);
   await assert.rejects(restoreWorkspace(archive, freshSqlite), /fresh workspace database/);
 

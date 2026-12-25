@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { equipmentLocation, type Room, type UpkeepAssetFields } from "../domain/upkeep";
 import type { Asset } from "../domain/workspace";
 import { displayDate, Editor, Field, forProperty, localDay, sortTasks, valueOf, type ViewProps } from "./workspace-controls";
@@ -65,15 +65,20 @@ function countLabel(count: number) {
   return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
-export function RoomsView(props: ViewProps) {
+export function RoomsView(props: ViewProps & { focusAssetId?: string }) {
   const { property, workspace, pending, submit } = props;
   const canWrite = workspace.access?.role !== "viewer";
   const owner = workspace.access?.role === "owner";
   const rooms = forProperty(workspace.rooms, property.id);
   const assets = forProperty(workspace.assets, property.id).filter(asset => !asset.retiredOn);
-  const [selected, setSelected] = useState("");
-  const [placement, setPlacement] = useState("");
+  const target = assets.find(asset => asset.id === props.focusAssetId);
+  const [selected, setSelected] = useState(target ? target.roomId ?? unassigned : "");
+  const [placement, setPlacement] = useState(target?.id ?? "");
+  useEffect(() => {
+    if (props.focusAssetId) document.getElementById("room-asset-" + props.focusAssetId)?.focus();
+  }, [props.focusAssetId]);
   const [search, setSearch] = useState("");
+  const [condition, setCondition] = useState("all");
   const floors = [...new Set(rooms.map(room => room.floor))];
   const unmatched = assets.filter(asset => !asset.roomId);
   const room = selected === unassigned && unmatched.length ? undefined :
@@ -83,6 +88,13 @@ export function RoomsView(props: ViewProps) {
   const active = sortTasks(forProperty(workspace.tasks, property.id).filter(task => task.status === "open"));
   const history = forProperty(workspace.history, property.id).sort((a, b) => b.completedOn.localeCompare(a.completedOn));
   const today = localDay(property.timeZone);
+  const conditionGroups = ["poor", "fair", "good", "unknown"].map(value => ({
+    value, count: assets.filter(asset => (asset.condition ?? "unknown") === value).length,
+  }));
+  const reviewed = assets.length - conditionGroups[3].count;
+  const attention = assets.filter(asset => condition === "all" || (asset.condition ?? "unknown") === condition);
+  const alerts = forProperty(workspace.alerts, property.id).filter(alert => alert.status === "open");
+  const sensors = forProperty(workspace.sensorConnections, property.id);
   const query = search.trim().toLowerCase();
   const matches = assets.filter(asset =>
     [asset.name, asset.category, asset.model, asset.serialNumber, asset.location].some(value => value?.toLowerCase().includes(query)));
@@ -96,6 +108,45 @@ export function RoomsView(props: ViewProps) {
 
   return (
     <div className="stack rooms-view">
+      {assets.length > 0 && <section className="panel condition-overview">
+        <div className="section-heading">
+          <h2>Equipment condition</h2>
+          <span className="muted small">{reviewed} of {assets.length} assessed</span>
+        </div>
+        <div className="condition-chart" aria-hidden="true">
+          {conditionGroups.map(group => group.count > 0 &&
+            <span key={group.value} className={group.value} style={{ flex: group.count }} />)}
+        </div>
+        <div className="condition-legend">
+          {conditionGroups.map(group => <span key={group.value}><i className={group.value} aria-hidden="true" />
+            {group.value === "unknown" ? "Not assessed" : group.value[0].toUpperCase() + group.value.slice(1)} · {group.count}
+          </span>)}
+        </div>
+        <details>
+          <summary>Review equipment by condition</summary>
+          <div className="stack condition-filter">
+            <label className="field">Show condition
+              <select value={condition} onChange={event => setCondition(event.target.value)}>
+                <option value="all">All active equipment</option>
+                <option value="poor">Poor</option><option value="fair">Fair</option>
+                <option value="good">Good</option><option value="unknown">Not assessed</option>
+              </select>
+            </label>
+            {!attention.length && <p className="muted">No equipment matches this condition.</p>}
+            <ul className="record-list">
+              {attention.map(asset => <li className="record-row" key={asset.id}>
+                <span>{asset.name} · {equipmentLocation(asset, rooms)}</span>
+                <button className="text-button" type="button" onClick={() => {
+                  setSearch("");
+                  setSelected(asset.roomId ?? unassigned);
+                  setPlacement(asset.id);
+                  requestAnimationFrame(() => document.getElementById("room-asset-" + asset.id)?.focus());
+                }}>Locate {asset.name}</button>
+              </li>)}
+            </ul>
+          </div>
+        </details>
+      </section>}
       <div className="room-columns">
         <section className="panel">
           <div className="section-heading">
@@ -148,7 +199,9 @@ export function RoomsView(props: ViewProps) {
             {equipment.map(asset => {
               const next = active.find(task => task.assetId === asset.id);
               const last = history.find(entry => entry.assetId === asset.id);
-              return <article className="room-record" key={asset.id}>
+              const openAlerts = alerts.filter(alert => alert.assetId === asset.id);
+              const assigned = sensors.filter(sensor => sensor.assetId === asset.id);
+              return <article className="room-record" key={asset.id} id={"room-asset-" + asset.id} tabIndex={-1}>
                 <div className="section-heading">
                   <h3>{asset.name}</h3>
                   <span className={`badge condition ${asset.condition === "poor" || asset.condition === "fair" ? "attention" : ""}`}>
@@ -158,6 +211,9 @@ export function RoomsView(props: ViewProps) {
                 <p className="muted small">{[asset.category, asset.manufacturer, asset.model].filter(Boolean).join(" · ")}</p>
                 <dl className="definition-list small">
                   {asset.location !== room?.name && <><dt>Location</dt><dd>{asset.location}</dd></>}
+                  {!!assigned.length && <><dt>Sensors</dt><dd>{assigned.map(sensor => sensor.name).join(", ")}</dd></>}
+                  {!!openAlerts.length && <><dt>Open alerts</dt><dd><button className="text-button" type="button"
+                    onClick={() => props.navigateSource?.("Prevention")}>{openAlerts.length} · View readings</button></dd></>}
                   <dt>Last work</dt><dd>{last ? displayDate(last.completedOn) : "No recorded work"}</dd>
                   {asset.warrantyExpiresOn && <><dt>Warranty ends</dt><dd>{displayDate(asset.warrantyExpiresOn)}</dd></>}
                   {next && <><dt>Next task</dt><dd className={next.dueOn < today ? "overdue" : ""}>

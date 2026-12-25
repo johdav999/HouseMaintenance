@@ -81,13 +81,13 @@ export function assessDiagnosis(propertyId: string, asset: Asset | undefined, sy
 
 export function evaluateReading(workspace: Workspace, reading: Reading): Alert | undefined {
   const matching = workspace.readings.filter((entry) =>
-    entry.propertyId === reading.propertyId && entry.assetId === reading.assetId &&
+    !entry.sensorId && entry.propertyId === reading.propertyId && entry.assetId === reading.assetId &&
     entry.sensor === reading.sensor && entry.metric === reading.metric)
     .sort((left, right) => left.recordedAt.localeCompare(right.recordedAt));
   const recent = matching.slice(-3);
   const gap = Date.parse(recent.at(-1)?.recordedAt ?? "") - Date.parse(recent[0]?.recordedAt ?? "");
   if (recent.length < 3 || recent.at(-1)?.id !== reading.id || gap < 30 * 60_000 || gap > 72 * 3_600_000) return;
-  if (workspace.alerts.some((alert) => alert.propertyId === reading.propertyId && alert.assetId === reading.assetId &&
+  if (workspace.alerts.some((alert) => !alert.sensorId && alert.propertyId === reading.propertyId && alert.assetId === reading.assetId &&
     alert.sensor === reading.sensor && alert.metric === reading.metric && alert.status === "open")) return;
   const baseline = matching.slice(-12, -3);
   const baselineAverage = baseline.reduce((sum, entry) => sum + entry.value, 0) / baseline.length;

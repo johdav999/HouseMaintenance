@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { appointmentInstant, appointmentsFor, buildCalendar } from "../src/domain/calendar.ts";
+import { hooks } from "./register-typescript.mjs";
+
+const { appointmentInstant, appointmentsFor, buildCalendar, calendarNotices, reminderLead } = await import("../src/domain/calendar.ts");
+hooks.deregister();
 
 const timeZone = "Europe/Stockholm";
 assert.equal(appointmentInstant("2026-03-29", "02:30", timeZone), undefined);
@@ -28,4 +31,14 @@ assert.ok(snapshot.includes("SUMMARY:Check pipes\\, taps\\; valve"));
 assert.ok(snapshot.replaceAll("\r\n ", "").includes("Rör".repeat(90) + "\\nBEGIN:VEVENT"));
 assert.ok(snapshot.endsWith("END:VCALENDAR\r\n"));
 assert.ok(!snapshot.includes("Done") && !snapshot.includes("Rejected"));
-console.log("Calendar export, local time, daylight saving, text escaping and alarm checks passed.");
+const leadOptions = ["0", "1", "3", "7", null, "4", "-1"].map(reminderLead);
+assert.deepEqual(leadOptions, [0, 1, 3, 7, 1, 1, 1]);
+assert.equal(appointmentsFor([{ ...tasks[0], status: "completed" }], []).length, 0);
+assert.deepEqual(calendarNotices(tasks, appointments, "2028-02-26", 3).map(item => item.id), ["first"]);
+assert.deepEqual(calendarNotices(tasks, appointments, "2028-02-27", 3).map(item => item.id), ["appointment-one"]);
+assert.equal(calendarNotices([{ ...tasks[0], snoozedUntil: "2028-03-01" }], [], "2028-02-29", 1).length, 0);
+assert.equal(calendarNotices(tasks, appointments, "2028-03-01", 0).length, 2);
+assert.equal(calendarNotices(tasks, appointments, "2028-03-02", 1).length, 1);
+assert.ok(buildCalendar(tasks, appointments, timeZone, new Date(), 7).includes("TRIGGER:-P7D"));
+assert.ok(buildCalendar(tasks, appointments, timeZone, new Date(), 0).includes("TRIGGER:PT0S"));
+console.log("Calendar export, time zones, early reminders, snoozes and appointment deduplication passed.");

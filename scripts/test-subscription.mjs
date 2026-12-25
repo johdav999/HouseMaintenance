@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { hooks } from "./register-typescript.mjs";
+
+const { changeSubscription, subscriptionKey, subscriptionSummary, requirePlan } = await import("../src/server/subscription.ts");
+hooks.deregister();
+
+const data = new Map();
+const today = "2028-01-31";
+const request = payload => ({ revision: subscriptionSummary(data, today).revision, confirmed: true, requestId: randomUUID(), ...payload });
+function execute(body, day = today) {
+  const result = changeSubscription(data, body, "Owner", day);
+  if (!result.duplicate) data.set(subscriptionKey, result.serialized);
+  return result.subscription;
+}
+const change = payload => execute(request(payload));
+assert.equal(subscriptionSummary(data).accessPlan, "local");
+assert.throws(() => change({ action: "select", plan: "free", confirmed: false }), /Confirm/);
+assert.throws(() => change({ action: "select", plan: "plus", payment: "approve", cardNumber: "rejected" }), /test controls/);
+assert.throws(() => change({ action: "renew", payment: "approve" }), /unavailable/);
+assert.throws(() => requirePlan("free", "plus"), /Plus/);
+assert.throws(() => requirePlan("plus", "pro"), /Pro/);
+requirePlan("local", "pro");
+requirePlan("pro", "plus");
+assert.equal(change({ action: "select", plan: "free" }).accessPlan, "free");
+const decline = request({ action: "select", plan: "pro", payment: "decline" });
+const before = execute(decline);
+assert.equal(before.accessPlan, "free");
+assert.equal(before.history[0].amountMinor, 14900);
+assert.deepEqual(execute(decline), before);
+assert.throws(() => execute({ ...decline, payment: "approve" }), /already used/);
+assert.throws(() => execute({ ...decline, requestId: randomUUID() }), /plan changed/);
+const start = change({ action: "select", plan: "plus", payment: "approve" });
+assert.equal(start.history[0].amountMinor, 7900);
+assert.equal(start.dueOn, "2028-02-29");
+assert.equal(subscriptionSummary(data, "2028-02-29").accessPlan, "free");
+assert.equal(change({ action: "advance" }).status, "due");
+assert.equal(change({ action: "renew", payment: "decline" }).accessPlan, "free");
+assert.equal(change({ action: "renew", payment: "approve" }).dueOn, "2028-03-31");
+assert.equal(change({ action: "cancel" }).accessPlan, "plus");
+assert.equal(change({ action: "resume" }).status, "active");
+assert.equal(change({ action: "cancel" }).status, "ending");
+assert.equal(change({ action: "advance" }).status, "ended");
+assert.throws(() => change({ action: "resume" }), /unavailable/);
+assert.equal(change({ action: "select", plan: "pro", payment: "approve" }).accessPlan, "pro");
+const late = execute(request({ action: "renew", payment: "approve" }), "2029-11-18");
+assert.equal(late.dueOn, "2029-12-18");
+assert.equal(late.history[0].billingDay, "2029-11-18");
+const local = change({ action: "exit" });
+assert.equal(local.accessPlan, "local");
+assert.equal(local.currentDay, today);
+assert.equal(local.dueOn, undefined);
+console.log("Subscription transitions, calendar anchors, test charges, access checks and retry handling passed.");

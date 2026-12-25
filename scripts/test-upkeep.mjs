@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { reminderDue, reminderStorageKey, seasonalSuggestions } from '../src/domain/upkeep.ts';
+import { hooks } from "./register-typescript.mjs";
+
+const { reminderDue, reminderStorageKey, seasonalSuggestions } = await import("../src/domain/upkeep.ts");
+const { reviewEquipment } = await import("../src/domain/property-review.ts");
+hooks.deregister();
 const assets = [
   {id:'a',propertyId:'p',name:'Air filter',category:'ventilation'},
   {id:'b',propertyId:'p',name:'Gutters',category:'roof'},
@@ -23,4 +27,39 @@ assert.equal(reminderDue({status:'open', dueOn:'2026-04-01'}, '2026-04-02'), tru
 assert.equal(reminderDue({status:'open', dueOn:'2026-04-01', snoozedUntil:'2026-04-03'}, '2026-04-02'), false);
 assert.equal(reminderDue({status:'completed', dueOn:'2026-04-01'}, '2026-04-02'), false);
 assert.notEqual(reminderStorageKey('account:a', 'p', 't', '2026-04-02'), reminderStorageKey('account:b', 'p', 't', '2026-04-02'));
-console.log('Upkeep suggestion and reminder checks passed.');
+const fixture = {
+  assets: [
+    ...assets,
+    {id:"e",propertyId:"p",name:"Valve",category:"water",roomId:"r",location:"Above sink",condition:"good"},
+    {id:"f",propertyId:"p",name:"Pump",condition:"fair"},
+    {id:"g",propertyId:"p",name:"Tile",condition:"poor"},
+    {id:"h",propertyId:"p",name:"Vent",condition:"good"},
+    {id:"i",propertyId:"p",name:"Detector",condition:"good"},
+  ],
+  rooms: [{id:"r",propertyId:"other",name:"Wrong house"}, {id:"r",propertyId:"p",name:"Utility room"}],
+  tasks: [
+    {propertyId:"p",assetId:"a",title:"Clean",status:"open",dueOn:"2026-03-25",snoozedUntil:"2026-04-04"},
+    {propertyId:"p",assetId:"a",title:"Replace",status:"open",dueOn:"2026-04-01"},
+    {propertyId:"p",assetId:"b",title:"Completed",status:"completed",dueOn:"2026-03-25"},
+    {propertyId:"other",assetId:"b",title:"Other task",status:"open",dueOn:"2026-03-25"},
+    {propertyId:"p",assetId:"h",title:"Vent check",status:"open",dueOn:"2026-05-02"},
+    {propertyId:"p",assetId:"i",title:"Test",status:"open",dueOn:"2026-05-01"},
+  ],
+  alerts: [
+    {propertyId:"p",assetId:"e",status:"open",title:"Unusual flow"},
+    {propertyId:"other",assetId:"b",status:"open",title:"Other alert"},
+    {propertyId:"p",assetId:"b",status:"dismissed",title:"Resolved"},
+  ],
+};
+const review = reviewEquipment(fixture,"p","2026-04-01");
+assert.deepEqual(Object.fromEntries(review.map(({asset,state})=>[asset.id,state])),{
+  a:"attention",b:"unknown",e:"attention",f:"upcoming",g:"attention",h:"recorded",i:"upcoming",
+});
+assert.equal(review.length,7);
+assert.equal(review[0].asset.id,"a");
+assert.match(review[0].reasons.join(" "),/overdue since 2026-03-25, reminder snoozed until 2026-04-04/);
+assert.match(review[0].reasons.join(" "),/1 other open task/);
+assert.equal(review.find(row=>row.asset.id==="e").location,"Utility room · Above sink");
+assert.doesNotMatch(JSON.stringify(review),/Wrong house|Resolved|Other task|Other alert|Old boiler/);
+assert.equal(reviewEquipment(fixture,"elsewhere","2026-04-01").length,0);
+console.log("Upkeep suggestions, property health, room scope and reminders passed.");

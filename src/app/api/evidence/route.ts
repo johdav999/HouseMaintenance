@@ -1,5 +1,6 @@
 import { evidenceFormat, extractEvidence, matchesEvidenceFormat } from "../../../integrations/evidence";
-import { authorizeWorkspace } from "../../../server/workspace-auth";
+import { requirePlan } from "../../../server/subscription";
+import { accessFailure, authorizeWorkspace, verifyWorkspaceWrite } from "../../../server/workspace-auth";
 import { readWorkspace } from "../../../server/workspace-store";
 
 export const runtime = "nodejs";
@@ -60,7 +61,13 @@ export async function POST(request: Request) {
     return failure("The uploaded file does not match its filename extension.", 415);
   }
 
-  const workspace = await readWorkspace();
+  let workspace;
+  try {
+    workspace = await readWorkspace(verifyWorkspaceWrite(request));
+    requirePlan(workspace.access?.plan, "plus");
+  } catch (error) {
+    return accessFailure(error);
+  }
   if (!workspace.properties.some((property) => property.id === propertyId)) {
     return failure("The selected property was not found.", 404);
   }

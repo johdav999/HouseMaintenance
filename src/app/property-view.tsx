@@ -1,5 +1,6 @@
 "use client";
 
+import { planIncludes } from "../domain/administration";
 import { useState } from "react";
 import { equipmentLocation } from "../domain/upkeep";
 import type { Asset, AssetDetails, Property } from "../domain/workspace";
@@ -160,7 +161,7 @@ export function EquipmentEditor(props: ViewProps & { onSaved: () => void }) {
   return (
     <section className="panel">
       <h2>Add equipment</h2>
-      <details>
+      {planIncludes(props.workspace.access?.plan, "plus") ? <details>
         <summary>Extract details from a photo, note, or document</summary>
         <div className="stack">
           <Editor label="Review evidence" pending={capturePending || props.pending} onSave={processFile}>
@@ -185,7 +186,7 @@ export function EquipmentEditor(props: ViewProps & { onSaved: () => void }) {
             </div>
           )}
         </div>
-      </details>
+      </details> : <p className="muted small">Enter equipment details below. Extracting them from a file requires Plus.</p>}
       <EquipmentForm key={formKey} {...props} values={values} />
     </section>
   );

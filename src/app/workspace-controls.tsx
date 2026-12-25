@@ -5,7 +5,7 @@ import type { Asset, Property, Workspace, WorkspaceCommand } from "../domain/wor
 
 export interface ViewProps {
   refresh: () => Promise<void>;
-  navigateSource?: (section: "Property" | "Maintenance" | "Costs" | "Service") => void;
+  navigateSource?: (section: "Property" | "Maintenance" | "Costs" | "Service" | "Prevention" | "Rooms", assetId?: string) => void;
   property: Property;
   workspace: Workspace;
   pending: boolean;
