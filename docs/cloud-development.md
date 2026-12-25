@@ -13,7 +13,7 @@ npm run smoke
 
 ## Codex Cloud
 
-1. Open [Codex Cloud](https://chatgpt.com/codex) and connect GitHub.
+1. Open [Codex Cloud](https://chatgpt.com/codex/cloud) and connect GitHub.
 2. Select `johdav999/HouseMaintenance` and the `main` branch. If Codex asks for an environment, create one for this repository.
 3. Set Node.js to the latest 22.x release in the environment. If the environment asks for a setup command, use `npm ci`.
 4. Run the checks in cloud tasks. Open a GitHub pull request from the completed task, review its changes, and merge it into `main`.

@@ -42,15 +42,17 @@ $worker = {
         throw 'Local main must track origin/main.'
     }
 
-    $operationMarkers = 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_START'
-    foreach ($marker in $operationMarkers) {
-        $markerPath = Invoke-RepositoryGit rev-parse --path-format=absolute --git-path $marker
-        if (Test-Path -LiteralPath $markerPath) { return }
+    $operationArguments = 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_START' |
+        ForEach-Object { '--git-path'; $_ }
+    $operationPaths = Invoke-RepositoryGit rev-parse --path-format=absolute @operationArguments
+    foreach ($operationPath in $operationPaths) {
+        if (Test-Path -LiteralPath $operationPath) { return }
     }
 
     if (Invoke-RepositoryGit status --porcelain --untracked-files=normal) { return }
 
-    Invoke-RepositoryGit fetch --refmap= --no-tags --no-recurse-submodules origin 'refs/heads/main:refs/remotes/origin/main'
+    $networkOptions = '-c', 'http.lowSpeedLimit=100', '-c', 'http.lowSpeedTime=45'
+    Invoke-RepositoryGit @networkOptions fetch --refmap= --no-tags --no-recurse-submodules origin 'refs/heads/main:refs/remotes/origin/main'
     $counts = (Invoke-RepositoryGit rev-list --left-right --count 'HEAD...refs/remotes/origin/main') -split '\s+'
     if ($counts[0] -eq '0' -and $counts[1] -eq '0') { return }
     if ($counts[0] -ne '0' -and $counts[1] -ne '0') {
@@ -63,7 +65,7 @@ $worker = {
     if ($counts[1] -ne '0') {
         Invoke-RepositoryGit merge --ff-only --no-autostash --no-overwrite-ignore refs/remotes/origin/main
     } else {
-        Invoke-RepositoryGit push --no-follow-tags origin 'refs/heads/main:refs/heads/main'
+        Invoke-RepositoryGit @networkOptions push --no-follow-tags origin 'refs/heads/main:refs/heads/main'
     }
 }
 
@@ -91,7 +93,7 @@ if ($PSCmdlet.ShouldProcess($taskName, 'Install five-minute Git sync task')) {
     $repeat = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Minutes 5)
     $logon = New-ScheduledTaskTrigger -AtLogOn -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name)
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $repeat,$logon -Principal $principal -Settings $settings -Description 'Synchronize committed main with the HouseMaintenance GitHub repository.' -Force
 }
