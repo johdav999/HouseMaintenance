@@ -1,3 +1,4 @@
+import { testAdministration } from "./administration-workflows.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 
@@ -17,6 +18,7 @@ export async function testHouseholdWorkflows({ request, authorization, bootstrap
   const member = (headers, body, status = 204) => request(accountPath, json(headers, body), status);
   const command = (headers, body, status) => post(api, headers, { propertyId, ...body }, status);
   const signIn = async (username, password) => cookieOf(await request(sessionPath, json({}, { username, password }), 204));
+  await request("/api/administration", { headers: authorization }, 403);
   const ownerPassword = password();
   const editorPassword = password();
   const credentials = { username: "test.owner", name: "Test Owner", password: ownerPassword };
@@ -37,6 +39,7 @@ export async function testHouseholdWorkflows({ request, authorization, bootstrap
   await member(owner, { action: "addMember", name: "Assistant", username: "test.member", role: "viewer", password: editorPassword });
   await member(owner, { action: "addMember", name: "Taken", username: "TEST.MEMBER", role: "viewer", password: password() }, 409);
   const viewer = await signIn("TEST.MEMBER", editorPassword);
+  await request("/api/administration", { headers: viewer }, 403);
   const first = await snapshot(viewer);
   assert.equal(first.access.role, "viewer");
   assert.equal(first.properties[0].id, propertyId);
@@ -61,6 +64,9 @@ export async function testHouseholdWorkflows({ request, authorization, bootstrap
   await request(api, { headers: viewer }, 401);
   await request(api, { headers: phone }, 401);
   const editor = await signIn("test.member", editorPassword);
+  await testAdministration({ request, owner, editor, post, command, snapshot, propertyId, assetId, documentId });
+  for (const type of ["setFinanceSettings", "setFinanceBudget", "removeFinanceBudget", "removeFinanceProject",
+    "setSensorIngestion", "createSensor", "updateSensor"]) await command(editor, { type }, 403);
   await command(editor, { type: "addProperty" }, 403);
   await command(editor, { type: "  approveQuote  " }, 403);
   await command(editor, { type: "removeExpense", expenseId: first.expenses[0].id }, 403);

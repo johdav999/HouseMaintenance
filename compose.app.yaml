@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      context: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      HOUSEMAINTENANCE_PROFILE: local-container
+      HOUSEMAINTENANCE_DB_PATH: /app/.data/workspace.sqlite
+      HOUSEMAINTENANCE_ACCESS_TOKEN_FILE: /run/secrets/bootstrap
+    secrets:
+      - bootstrap
+    volumes:
+      - app-data:/app/.data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
+
+secrets:
+  bootstrap:
+    file: ./.data/deploy/bootstrap
+
+volumes:
+  app-data:

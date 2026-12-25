@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+export async function testAdministration({ request, owner, editor, post, command, snapshot, propertyId, assetId, documentId }) {
+  const endpoint = "/api/administration";
+  const initial = await request(endpoint, { headers: owner });
+  assert.equal(initial.headers.get("cache-control"), "no-store");
+  const data = await initial.json();
+  assert.equal(data.usage.members, 2);
+  assert.ok(data.usage.documents >= 1 && data.usage.bytes > 0);
+  assert.ok(data.activity.some(event => event.action === "addMember"));
+  assert.equal(data.subscription.status, "local");
+  assert.doesNotMatch(JSON.stringify(data), /deviceDigest|password|scrypt-v1|household:sessions/);
+  const input = (revision, values) => ({ confirmed: true, revision, requestId: randomUUID(), ...values });
+  const enable = input(0, { action: "select", plan: "free" });
+  await request(endpoint, { headers: editor }, 403);
+  await post(endpoint, editor, enable, 403);
+  await post(endpoint, { ...owner, Origin: "https://unrelated.example" }, enable, 403);
+  await post(endpoint, owner, { ...enable, confirmed: false }, 400);
+  const results = await Promise.all([post(endpoint, owner, enable), post(endpoint, owner, enable)]);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal(results[0].subscription.history.length, 1);
+  await post(endpoint, owner, input(0, { action: "exit" }), 409);
+  await post(endpoint, owner, { ...enable, plan: "pro", payment: "approve" }, 409);
+  assert.equal((await snapshot(editor)).access.plan, "free");
+  await command(owner, { type: "addProperty" }, 403);
+  await command(owner, { type: "createSensor" }, 403);
+  await command(editor, { type: "addRequest", description: "Not available on Free" }, 403);
+  await post("/api/intelligence/documents", editor, { action: "extract", propertyId, assetId, id: documentId }, 403);
+  const declined = await post(endpoint, owner, input(1, { action: "select", plan: "plus", payment: "decline" }));
+  assert.equal(declined.subscription.accessPlan, "free");
+  const paid = await post(endpoint, owner, input(2, { action: "select", plan: "plus", payment: "approve" }));
+  assert.equal(paid.subscription.accessPlan, "plus");
+  await post("/api/intelligence/documents", editor, { action: "extract", propertyId, assetId, id: documentId });
+  await command(owner, { type: "addProperty" }, 403);
+  assert.equal((await post(endpoint, owner, input(3, { action: "cancel" }))).subscription.status, "ending");
+  assert.equal((await post(endpoint, owner, input(4, { action: "resume" }))).subscription.status, "active");
+  assert.equal((await post(endpoint, owner, input(5, { action: "advance" }))).subscription.status, "due");
+  assert.equal((await post(endpoint, owner, input(6, { action: "renew", payment: "approve" }))).subscription.status, "active");
+  const pro = await post(endpoint, owner, input(7, { action: "select", plan: "pro", payment: "approve" }));
+  assert.equal(pro.subscription.accessPlan, "pro");
+  const local = await post(endpoint, owner, input(8, { action: "exit" }));
+  assert.equal(local.subscription.status, "local");
+  const current = await snapshot(editor);
+  assert.equal(current.access.plan, "local");
+  assert.doesNotMatch(JSON.stringify(current), /billingDay|payment|requestId.*declined/);
+}

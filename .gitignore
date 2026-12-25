@@ -21,3 +21,4 @@ housemaintenance-????-??-??T*.json.*.tmp
 npm-debug.log*
 .DS_Store
 Thumbs.db
+/house-release.json

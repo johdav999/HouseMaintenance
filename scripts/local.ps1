@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('check', 'dev', 'start', 'build', 'lint', 'test', 'smoke', 'ci')]
+    [ValidateSet('check', 'dev', 'start', 'build', 'lint', 'test', 'smoke', 'test:browser', 'smoke:hosted', 'ci')]
     [string]$Action = 'dev',
     [string]$NodePath
 )

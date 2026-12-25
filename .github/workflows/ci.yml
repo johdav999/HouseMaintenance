@@ -12,7 +12,18 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: house_migration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -26,8 +37,27 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+        env:
+          HOUSEMAINTENANCE_TEST_POSTGRES_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/house_migration
       - run: npm run build
       - run: npm run smoke
+      - run: npm run smoke -- --postgres
+        env:
+          HOUSEMAINTENANCE_TEST_POSTGRES_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/postgres
+      - run: npm run test:browser
+      - name: Verify container startup with synthetic local storage
+        run: |
+          set -eu
+          docker compose -f compose.app.yaml config --quiet
+          docker build --tag house-maintenance:check .
+          export HOUSEMAINTENANCE_ACCESS_TOKEN
+          HOUSEMAINTENANCE_ACCESS_TOKEN=$(node -p "require('node:crypto').randomBytes(32).toString('base64url')")
+          docker run -d --name house-check -p 127.0.0.1:3400:3000 \
+            -e HOUSEMAINTENANCE_ACCESS_TOKEN -e HOUSEMAINTENANCE_PROFILE=local-container \
+            -e HOUSEMAINTENANCE_DB_PATH=/app/.data/test.sqlite house-maintenance:check
+          trap 'docker stop house-check' EXIT
+          curl --retry 20 --retry-delay 2 --retry-connrefused --fail --silent http://127.0.0.1:3400/api/ready | grep -q '"ready"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3400/api/workspace)" = 401
   iphone-build:
     runs-on: macos-latest
     timeout-minutes: 20
@@ -38,9 +68,16 @@ jobs:
       - run: brew install xcodegen
       - run: xcodegen generate
         working-directory: ios
-      - run: >-
-          xcodebuild -project ios/HouseMaintenance.xcodeproj
-          -scheme HouseMaintenance
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
-          build
+      - name: Run iPhone contract tests
+        run: |
+          set -eu
+          simulator=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(item["udid"] for os, group in devices.items() if "iOS-" in os
+                     for item in group if item["name"].startswith("iPhone")))
+          ')
+          xcodebuild test -project ios/HouseMaintenance.xcodeproj \
+            -scheme HouseMaintenance \
+            -destination "platform=iOS Simulator,id=$simulator" \
+            CODE_SIGNING_ALLOWED=NO

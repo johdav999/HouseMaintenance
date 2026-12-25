@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!next.config.mjs
+!src/
+!src/**
+!deploy/
+!deploy/config.mjs
+!deploy/preflight.mjs
+!scripts/
+!scripts/workspace-db.mjs
+**/*.sqlite*
+**/.env*
+**/*.pem
+**/*.key
