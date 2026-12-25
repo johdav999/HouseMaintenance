@@ -14,3 +14,23 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Capture equipment information.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Select equipment evidence for review.
         SWIFT_VERSION: '5.0'
+  HouseMaintenanceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [HouseMaintenanceTests]
+    dependencies:
+      - target: HouseMaintenance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.johdav999.housemaintenance.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: '5.0'
+schemes:
+  HouseMaintenance:
+    build:
+      targets:
+        HouseMaintenance: all
+        HouseMaintenanceTests: [test]
+    test:
+      targets:
+        - HouseMaintenanceTests

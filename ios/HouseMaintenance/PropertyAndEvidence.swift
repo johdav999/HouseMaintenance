@@ -39,7 +39,7 @@ struct EvidenceView: View {
         Form {
             Section("Photo evidence") {
                 PhotosPicker("Choose photo", selection: $selection, matching: .images)
-                Text("The photo is sent to the server for review. Review the result before adding equipment.").font(.caption)
+                Text("The photo is sent to your server and may be sent to its configured online provider for review. Review the result before adding equipment.").font(.caption)
                 if store.loading { ProgressView("Reviewing") }
             }
             if let result = response {
@@ -70,7 +70,7 @@ struct EvidenceView: View {
                     }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.loading || store.property?.id != reviewedPropertyID)
                 }
             }
-        }.disabled(!store.canWrite).navigationTitle("Photo evidence")
+        }.disabled(!store.canWrite || !store.canUseOnline).navigationTitle("Photo evidence")
         .onChange(of: selection) { item in
             response = nil
             guard let item = item, let propertyID = store.property?.id else { return }

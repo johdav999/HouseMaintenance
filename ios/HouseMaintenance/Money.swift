@@ -39,4 +39,8 @@ enum Money {
         let value = Decimal(minor) / scale(currency: currency)
         return formatter(currency: currency).string(from: NSDecimalNumber(decimal: value)) ?? "\(value) \(currency)"
     }
+
+    static func editable(_ minor: Int, currency: String) -> String {
+        NSDecimalNumber(decimal: Decimal(minor) / scale(currency: currency)).stringValue
+    }
 }
