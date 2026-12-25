@@ -31,6 +31,7 @@ async function start() {
       HOUSEMAINTENANCE_DEMO: "0",
       HOUSEMAINTENANCE_DB_PATH: database,
       HOUSEMAINTENANCE_ACCESS_TOKEN: token,
+      HOUSEMAINTENANCE_PUBLIC_ORIGIN: "",
       OPENAI_API_KEY: "",
       NEXT_TELEMETRY_DISABLED: "1",
     },
@@ -73,8 +74,10 @@ async function command(payload) {
   return response.json();
 }
 
-let stop = await start();
+let stop = async () => {};
 try {
+  stop = await start();
+  await request("/");
   await request(pathname, undefined, 401);
   const loggedIn = await request(`${pathname}/session`, { method: "POST", headers: authorization }, 204);
   const cookie = loggedIn.headers.get("set-cookie");

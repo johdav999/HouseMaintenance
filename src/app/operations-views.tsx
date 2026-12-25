@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReadingMetric, ServiceRequest, Task } from "../domain/workspace";
 import {
-  AssetField, currencyScale, displayDate, Editor, Field, forProperty, localDay, messageOf,
+  AssetField, currencyScale, displayDate, displayTimestamp, Editor, Field, forProperty, localDay, messageOf,
   minorUnits, money, optionalNumber, optionalValue, readResult, sortTasks, valueOf, type ViewProps,
 } from "./workspace-controls";
 
@@ -125,7 +125,7 @@ export function MaintenanceView({ property, workspace, pending, submit }: ViewPr
             <Field label="Why it’s needed"><textarea name="reason" required rows={2} maxLength={600} /></Field>
             <div className="field-grid">
               <Field label="Due date"><input name="dueOn" type="date" required /></Field>
-              <Field label="Repeat interval in months"><input name="intervalMonths" type="number" min={1} max={600} /></Field>
+              <Field label="Repeat interval in months"><input name="intervalMonths" type="number" min={1} max={120} /></Field>
             </div>
           </Editor>
         </section>
@@ -463,7 +463,7 @@ export function PreventionView({ property, workspace, pending, submit }: ViewPro
           {!readings.length && <p className="muted">No readings recorded.</p>}
           <ul className="record-list">
             {readings.map((reading) => <li className="record-row" key={reading.id}>
-              <div><p className="record-title">{reading.sensor}</p><p className="muted small">{metrics[reading.metric]} · {displayDate(reading.recordedAt)}</p></div>
+              <div><p className="record-title">{reading.sensor}</p><p className="muted small">{metrics[reading.metric]} · {displayTimestamp(reading.recordedAt, property.timeZone)}</p></div>
               <span className="amount">{reading.value}</span>
             </li>)}
           </ul>

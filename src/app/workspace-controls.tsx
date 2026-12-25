@@ -66,6 +66,11 @@ export function displayDate(value: string) {
     .format(new Date(`${day}T12:00:00Z`));
 }
 
+export function displayTimestamp(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone })
+    .format(new Date(value));
+}
+
 export function localDay(timeZone: string) {
   const parts = new Intl.DateTimeFormat("en", {
     year: "numeric",

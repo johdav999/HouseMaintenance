@@ -2,6 +2,7 @@ import SwiftUI
 import Security
 
 @main
+@MainActor
 struct HouseMaintenanceApp: App {
     @StateObject private var store = Store()
     var body: some Scene { WindowGroup { RootView().environmentObject(store) } }
@@ -28,7 +29,7 @@ struct EvidenceSource: Decodable { let name: String; let type: String }
 struct EvidenceEquipment: Decodable { let name: String?; let manufacturer: String?; let model: String?; let serialNumber: String?; let installedOn: String?; let warrantyExpiresOn: String?; let serviceIntervalMonths: Int? }
 
 enum Keychain {
-    static let service = "com.example.housemaintenance.token"
+    static let service = "io.github.johdav999.housemaintenance"
     static func read() -> String {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?

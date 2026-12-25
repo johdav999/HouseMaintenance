@@ -35,3 +35,16 @@ Tokenless operation is for a trusted loopback deployment. Bind the server to loo
 ## Sensor units
 
 `humidity` is relative humidity in percent, `temperature` is in degrees Celsius, `waterFlow` is in liters per minute, and `energy` is in kWh over the sensor's consistent measurement interval. Alerts use the recorded measurements and explain the observations that crossed a threshold.
+
+## Evidence, documents, and weather
+
+These endpoints use the same workspace credentials and property scoping.
+
+| Endpoint | Contract |
+| --- | --- |
+| `POST /api/evidence` | Multipart `propertyId`, optional `assetId`, and `file`. Returns a proposal and any warnings. Save confirmed equipment fields with a separate workspace command. |
+| `GET /api/attachments` | Query `propertyId` and `assetId` to list attachment metadata. |
+| `POST /api/attachments` | Multipart `propertyId`, `assetId`, `type`, and `file`. Types are `manual`, `warranty`, `invoice`, and `other`. Files and metadata are stored in SQLite. |
+| `GET /api/attachments/{id}` | Download the file with matching `propertyId` and `assetId` in the query. |
+| `DELETE /api/attachments/{id}` | Remove the file using the same query parameters and JSON `{"confirmed":true}`. |
+| `POST /api/weather` | JSON `propertyId` and `city`. Returns the forecast minimum for three local calendar days and freeze guidance where applicable. |

@@ -20,7 +20,7 @@ struct ForecastView: View {
 }
 
 private func money(_ amount: Int, _ currency: String) -> String {
-    (Decimal(amount) / 100).formatted(.currency(code: currency))
+    Money.display(amount, currency: currency)
 }
 
 struct SensorAlertsView: View {
@@ -112,9 +112,8 @@ struct AddQuoteView: View {
     @State private var amount = ""
     @State private var appointment = Date()
     var amountMinor: Int? {
-        guard let value = Decimal(string: amount.replacingOccurrences(of: ",", with: ".")), value >= 0, value <= 1_000_000_000 else { return nil }
-        let rounded = NSDecimalNumber(decimal: value * 100).rounding(accordingToBehavior: NSDecimalNumberHandler(roundingMode: .plain, scale: 0, raiseOnExactness: false, raiseOnOverflow: false, raiseOnUnderflow: false, raiseOnDivideByZero: false))
-        return rounded.intValue
+        guard let currency = store.property?.currency else { return nil }
+        return Money.minorUnits(from: amount, currency: currency)
     }
     var body: some View {
         Form {

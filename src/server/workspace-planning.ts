@@ -42,18 +42,27 @@ export function assessDiagnosis(propertyId: string, asset: Asset | undefined, sy
     createdAt: new Date().toISOString(),
     sources: asset ? [`Workspace inventory: ${asset.name}`] : [],
   };
-  if (/gas|carbon monoxide|\bco alarm\b|rotten egg|smoke|fire|sparks?|electric shock|burning|collapse|gaslukt|kolmonoxid|röklukt|brand/i.test(symptoms)) {
+  const immediateHazard = /gas\s+leak|(?:smell|odor|odour)\b.{0,30}\bgas\b|carbon monoxide|\bco alarm\b|rotten eggs?|\b(?:smoke|fire|sparks?|burning|collapse)\b|electric shock|gaslukt|gasläcka|kolmonoxid|röklukt|\bbrand\b/i;
+  if (immediateHazard.test(symptoms)) {
     return {
       ...base, urgency: "emergency",
       summary: "This description may indicate an immediate hazard. Move to a safe place and contact the appropriate local emergency service.",
       checks: [], questions: [],
     };
   }
-  if (/electri|wiring|mains|breaker|high voltage|structural|load.bearing|refrigerant|asbestos|mold|mould|flood|elcentral|mögel|översväm/i.test(symptoms)) {
+  if (/\bgas\b|electri|wiring|mains|breaker|high voltage|structural|load.bearing|refrigerant|asbestos|mold|mould|flood|elcentral|mögel|översväm/i.test(symptoms)) {
     return {
       ...base, urgency: "professional",
       summary: "Arrange an assessment by a qualified professional for the affected system.",
       checks: [], questions: ["Which area or equipment is affected?"],
+    };
+  }
+  if (/radiator|centralvärme/i.test(symptoms) && /cold|not (?:heating|warm)|kall/i.test(symptoms)) {
+    return {
+      ...base, urgency: "routine",
+      summary: "Check whether the change affects one radiator or several. That helps distinguish a local problem from a property-wide heating issue.",
+      checks: ["Record which rooms are affected and whether the thermostat is calling for heat."],
+      questions: ["Are other radiators warm?", "Does this radiator feel colder at the top or the bottom?"],
     };
   }
   return {

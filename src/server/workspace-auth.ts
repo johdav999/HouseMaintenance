@@ -27,9 +27,21 @@ function validSession(candidate: string) {
   return safeMatch(sessionSignature(secret, expiration), signature);
 }
 
+function workspaceOrigin(request: Request): URL | undefined {
+  const configured = process.env.HOUSEMAINTENANCE_PUBLIC_ORIGIN;
+  if (!configured) return new URL(request.url);
+  try {
+    const url = new URL(configured);
+    if (url.protocol === "https:" && (configured === url.origin || configured === `${url.origin}/`)) return url;
+  } catch {
+    return undefined;
+  }
+}
+
 export function sameWorkspaceOrigin(request: Request): boolean {
+  const expected = workspaceOrigin(request);
   const origin = request.headers.get("origin");
-  return origin === null || origin === new URL(request.url).origin;
+  return expected !== undefined && (origin === null || origin === expected.origin);
 }
 
 export function authorizeWorkspace(request: Request): Response | null {
@@ -37,8 +49,8 @@ export function authorizeWorkspace(request: Request): Response | null {
     return Response.json({ error: "Request origin is not allowed." }, { status: 403 });
   }
   if (!process.env.HOUSEMAINTENANCE_ACCESS_TOKEN) {
-    const hostname = new URL(request.url).hostname;
-    if (["localhost", "127.0.0.1", "[::1]"].includes(hostname)) return null;
+    const hostname = workspaceOrigin(request)?.hostname;
+    if (hostname && ["localhost", "127.0.0.1", "[::1]"].includes(hostname)) return null;
     return Response.json({ error: "Configure a workspace access token for this host." }, { status: 503 });
   }
 
@@ -60,7 +72,7 @@ export function authorizeWorkspace(request: Request): Response | null {
 }
 
 export function workspaceSessionCookie(request: Request, maxAge: number): string {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = workspaceOrigin(request)?.protocol === "https:" ? "; Secure" : "";
   const secret = process.env.HOUSEMAINTENANCE_ACCESS_TOKEN;
   const expiration = String(Math.floor(Date.now() / 1000) + maxAge);
   const session = secret && maxAge > 0 ? expiration + "." + sessionSignature(secret, expiration) : "";

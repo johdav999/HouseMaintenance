@@ -167,7 +167,10 @@ export function HouseWorkspace() {
         <header className="page-header">
           <div className="header-title">
             <h1>{activeSection === "Overview" ? property?.name : activeSection}</h1>
-            {property && <p className="muted">{activeSection === "Overview" ? property.location : property.name}</p>}
+            {property && <p className="muted">
+              {activeSection === "Overview" ? property.location : property.name}
+              {property.id === "demo-home" && " · Sample property"}
+            </p>}
           </div>
           <div className="header-actions">
             {workspace.properties.length > 1 && property && (
@@ -198,13 +201,15 @@ export function HouseWorkspace() {
               setSection("Property");
             }} />
           )}
-          {view && activeSection === "Overview" && <Overview {...view} navigate={navigate} />}
-          {view && activeSection === "Property" && <PropertyView {...view} />}
-          {view && activeSection === "Maintenance" && <MaintenanceView {...view} />}
-          {view && activeSection === "Diagnose" && <DiagnoseView {...view} />}
-          {view && activeSection === "Costs" && <CostsView {...view} />}
-          {view && activeSection === "Service" && <ServiceView {...view} />}
-          {view && activeSection === "Prevention" && <PreventionView {...view} />}
+          {view && <div key={view.property.id}>
+            {activeSection === "Overview" && <Overview {...view} navigate={navigate} />}
+            {activeSection === "Property" && <PropertyView {...view} />}
+            {activeSection === "Maintenance" && <MaintenanceView {...view} />}
+            {activeSection === "Diagnose" && <DiagnoseView {...view} />}
+            {activeSection === "Costs" && <CostsView {...view} />}
+            {activeSection === "Service" && <ServiceView {...view} />}
+            {activeSection === "Prevention" && <PreventionView {...view} />}
+          </div>}
         </div>
       </main>
     </div>

@@ -85,7 +85,7 @@ function EquipmentForm({
         <Field label="Installation date"><input name="installedOn" type="date" defaultValue={initial?.installedOn} /></Field>
         <Field label="Warranty expiration"><input name="warrantyExpiresOn" type="date" defaultValue={initial?.warrantyExpiresOn} /></Field>
         <Field label="Service interval in months">
-          <input name="serviceIntervalMonths" type="number" min={1} max={600} step={1} defaultValue={initial?.serviceIntervalMonths} />
+          <input name="serviceIntervalMonths" type="number" min={1} max={120} step={1} defaultValue={initial?.serviceIntervalMonths} />
         </Field>
         <Field label={`Estimated service cost (${property.currency})`}>
           <input name="serviceCost" type="number" min={0} step={1 / scale}

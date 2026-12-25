@@ -89,7 +89,7 @@ struct CostsView: View {
         List {
             if store.expenses.isEmpty { Text("No costs recorded yet.") }
             ForEach(store.expenses) { expense in
-                HStack { VStack(alignment: .leading) { Text(expense.description); Text(expense.date).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(Decimal(expense.amountMinor) / 100, format: .currency(code: expense.currency)) }
+                HStack { VStack(alignment: .leading) { Text(expense.description); Text(expense.date).font(.caption).foregroundStyle(.secondary) }; Spacer(); Text(Money.display(expense.amountMinor, currency: expense.currency)) }
             }
             NavigationLink("Record cost") { AddCostView() }.disabled(store.property == nil)
             NavigationLink("Cost forecast") { ForecastView() }
@@ -112,11 +112,10 @@ struct AddCostView: View {
     @State private var description = ""; @State private var amount = ""; @State private var date = Date()
     var body: some View {
         Form { TextField("Description", text: $description); TextField("Amount", text: $amount).keyboardType(.decimalPad); DatePicker("Date", selection: $date, displayedComponents: .date)
-            Button("Save cost") { if let id = store.property?.id, let value = Decimal(string: amount.replacingOccurrences(of: ",", with: ".")), value > 0 {
+            Button("Save cost") { if let property = store.property, let minor = Money.minorUnits(from: amount, currency: property.currency) {
                 let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: store.property?.timeZone ?? "") ?? .current; formatter.dateFormat = "yyyy-MM-dd"
-                let minor = NSDecimalNumber(decimal: value * 100).rounding(accordingToBehavior: NSDecimalNumberHandler(roundingMode: .plain, scale: 0, raiseOnExactness: false, raiseOnOverflow: false, raiseOnUnderflow: false, raiseOnDivideByZero: false)).intValue
-                Task { await store.send(["type": "addExpense", "propertyId": id, "description": description, "amountMinor": minor, "date": formatter.string(from: date)]) }
-            } }.disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || Decimal(string: amount.replacingOccurrences(of: ",", with: ".")) == nil || store.loading)
+                Task { await store.send(["type": "addExpense", "propertyId": property.id, "description": description, "amountMinor": minor, "date": formatter.string(from: date)]) }
+            } }.disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.property.flatMap { Money.minorUnits(from: amount, currency: $0.currency) } == nil || store.loading)
         }.navigationTitle("Record cost")
     }
 }

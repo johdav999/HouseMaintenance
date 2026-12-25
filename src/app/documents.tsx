@@ -51,7 +51,7 @@ export function Documents({ propertyId, assetId }: { propertyId: string; assetId
         method: "POST",
         body: data,
       }));
-      setAttachments((current) => [attachment, ...current ?? []]);
+      setAttachments((current) => [attachment, ...(current ?? [])]);
       return true;
     } catch (cause) {
       setError(messageOf(cause));
