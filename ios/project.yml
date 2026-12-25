@@ -1,0 +1,16 @@
+name: HouseMaintenance
+options:
+  deploymentTarget:
+    iOS: '16.0'
+targets:
+  HouseMaintenance:
+    type: application
+    platform: iOS
+    sources: [HouseMaintenance]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.johdav999.housemaintenance
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: Capture equipment information.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Select equipment evidence for review.
+        SWIFT_VERSION: '5.0'
